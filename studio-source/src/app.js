@@ -1,0 +1,1127 @@
+import { request } from './transport.js';
+import { artwork } from './art.js';
+import { createProduction } from './production.js';
+import { saveFilm, openSharedFilm } from './film.js';
+import { combineFilm } from './combine.js';
+import { makePromptStory } from './scene-plan.js';
+
+const styles = [
+  {
+    id: 'stylized',
+    title: 'Stylized 3D',
+    description: 'Pixar inspired characters and playful worlds',
+  },
+  {
+    id: 'cinematic',
+    title: 'Cinematic CGI',
+    description: 'Realistic materials and dramatic lighting',
+  },
+  {
+    id: 'fairytale',
+    title: 'Fairytale 3D',
+    description: 'Disney inspired settings and soft, rich colors',
+  },
+  {
+    id: 'anime',
+    title: 'Anime 2D',
+    description: 'Illustrated frames and expressive motion',
+  },
+];
+const steps = [
+  ['Animation style', 'Choose a visual direction'],
+  ['Language', 'Set dialogue language'],
+  ['Duration', 'Choose the running time'],
+  ['Story prompt', 'Describe your idea'],
+  ['Characters', 'Create your cast'],
+  ['Dialogue', 'Write or suggest lines'],
+  ['Story review', 'Read and export'],
+];
+const icons = {
+  check: '<path d="m5 12 4 4L19 6"/>',
+  arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+  back: '<path d="M20 12H5m6-6-6 6 6 6"/>',
+  reset: '<path d="M4 11a8 8 0 1 1 2 6M4 5v6h6"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',
+  spark:
+    '<path d="m12 2 2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3L12 2Z"/>',
+};
+const icon = name =>
+  '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">' +
+  icons[name] +
+  '</svg>';
+const esc = value =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        c
+      ]
+  );
+const storageKey = 'kathaverse-studio-draft-v1';
+const newCharacter = () => ({
+  name: '',
+  description: '',
+  voice: '',
+  dialogue: '',
+  referenceImage: '',
+});
+const initial = () => ({
+  step: 0,
+  style: '',
+  language: '',
+  duration: 0,
+  prompt: '',
+  planningMode: 'prompt',
+  research: true,
+  researchMode: 'wiki',
+  researchTopic: '',
+  count: 1,
+  characters: [newCharacter()],
+  story: null,
+  result: null,
+  videoJob: null,
+  renderMode: 'free',
+});
+let state = initial();
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+  if (
+    saved &&
+    Array.isArray(saved.characters) &&
+    saved.characters.length &&
+    Number.isInteger(saved.step)
+  ) {
+    state = {
+      ...state,
+      ...saved,
+      step: Math.max(0, Math.min(6, saved.step)),
+      count: Math.max(1, Math.min(6, saved.count || 1)),
+    };
+  }
+} catch {
+  /* A draft is optional when storage is unavailable. */
+}
+let busy = false;
+let config = {
+  aiConfigured: false,
+  webSearchConfigured: false,
+  videoConfigured: false,
+  gpuConfigured: false,
+  maxVideoClipsPerDay: 6,
+};
+let pollTimer;
+let revisionIndex = -1;
+let errorText = '';
+const stage = document.querySelector('#stage');
+const footer = document.querySelector('#stage-footer');
+const nav = document.querySelector('#step-nav');
+const message = document.querySelector('#message');
+const status = document.querySelector('#save-status');
+const production = createProduction({ getState: () => state, getConfig: () => config, cast, esc, safeLink, icon, clipCount, save });
+
+function save() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state));
+    status.innerHTML = '<span class="status-dot"></span> Saved locally';
+  } catch {
+    status.innerHTML = '<span class="status-dot"></span> Session only';
+  }
+}
+function ensureCharacters() {
+  while (state.characters.length < state.count)
+    state.characters.push(newCharacter());
+}
+function cast() {
+  return state.characters.slice(0, state.count);
+}
+function textCast() {
+  return cast().map(({ referenceImage, ...character }) => character);
+}
+function safeLink(value) {
+  try {
+    const url = new URL(value);
+    return ['https:', 'http:'].includes(url.protocol) ? esc(url.href) : '';
+  } catch {
+    return '';
+  }
+}
+function valid(step) {
+  switch (step) {
+    case 0:
+      return styles.some(s => s.id === state.style);
+    case 1:
+      return ['English', 'Hindi'].includes(state.language);
+    case 2:
+      return [15, 30, 60, 120].includes(state.duration);
+    case 3:
+      return Boolean(state.prompt.trim());
+    case 4:
+      return (
+        cast().length === state.count &&
+        cast().every(c => c.name.trim()) &&
+        new Set(cast().map(c => c.name.trim().toLowerCase())).size ===
+          state.count
+      );
+    case 5:
+      return true;
+    case 6:
+      return Boolean(state.story);
+    default:
+      return false;
+  }
+}
+function reachable(step) {
+  return (
+    step <= state.step || Array.from({ length: step }, (_, i) => i).every(valid)
+  );
+}
+function heading(kicker, title, desc) {
+  return (
+    '<div class="stage-heading"><div class="eyebrow">' +
+    esc(kicker) +
+    '</div><h1>' +
+    esc(title) +
+    '</h1><p>' +
+    esc(desc) +
+    '</p><div class="progress-track" aria-label="Step ' +
+    (state.step + 1) +
+    ' of 7">' +
+    steps
+      .map((_, i) => '<i class="' + (i <= state.step ? 'on' : '') + '"></i>')
+      .join('') +
+    '</div></div>'
+  );
+}
+function choice(id, title, description, selected, art = '') {
+  return (
+    '<button type="button" class="choice ' +
+    (selected ? 'selected' : '') +
+    '" data-choice="' +
+    esc(id) +
+    '" aria-pressed="' +
+    selected +
+    '">' +
+    (art ? '<span class="artwork">' + art + '</span>' : '') +
+    '<span class="choice-copy"><span><span class="choice-title">' +
+    esc(title) +
+    '</span><span class="choice-desc">' +
+    esc(description) +    '</span></span><span class="radio-mark">' +
+    (selected ? icon('check') : '') +
+    '</span></span></button>'
+  );
+}
+function renderNav() {
+  nav.innerHTML = steps
+    .map(([name, hint], i) => {
+      const done = i < state.step && valid(i);
+      return (
+        '<button type="button" class="nav-step ' +
+        (i === state.step ? 'active' : done ? 'done' : '') +
+        '" data-step="' +
+        i +
+        '" ' +
+        (!reachable(i) || (i === 6 && !state.story) || busy ? 'disabled' : '') +
+        ' ' +
+        (i === state.step ? 'aria-current="step"' : '') +
+        ' title="' +
+        esc(name) +
+        '">' +
+        '<span class="step-number">' +
+        (done ? icon('check') : String(i + 1).padStart(2, '0')) +
+        '</span><span><span class="step-title">' +
+        esc(name) +
+        '</span><span class="step-hint">' +
+        esc(hint) +
+        '</span></span></button>'
+      );
+    })
+    .join('');
+  document.querySelector('#crumb-current').textContent =
+    state.step === 0 ? 'New project' : steps[state.step][0];
+}
+function renderStage() {
+  switch (state.step) {
+    case 0:
+      stage.innerHTML =
+        heading(
+          '01 / 07 · Visual direction',
+          'Choose an animation style',
+          'How should your story look on screen? Select a visual direction to begin.'
+        ) +
+        '<div class="style-grid">' +
+        styles
+          .map(s =>
+            choice(
+              s.id,
+              s.title,
+              s.description,
+              state.style === s.id,
+              artwork(s.id)
+            )
+          )
+          .join('') +
+        '</div>';
+      break;
+    case 1:
+      stage.innerHTML =
+        heading(
+          '02 / 07 · Language',
+          'What language should the characters speak?',
+          'Choose the language for your story and dialogue.'
+        ) +
+        '<div class="option-grid">' +
+        choice(
+          'English',
+          'English',
+          'English story and dialogue',
+          state.language === 'English'
+        ) +
+        choice(
+          'Hindi',
+          'हिंदी',
+          'हिंदी में कहानी और संवाद',
+          state.language === 'Hindi'
+        ) +
+        '</div>';
+      break;
+    case 2:
+      stage.innerHTML =
+        heading(
+          '03 / 07 · Running time',
+          'How long is your story?',
+          'Choose a target duration for the scene plan.'
+        ) +
+        '<div class="option-grid">' +
+        [
+          [15, '15 seconds', 'A quick scene'],
+          [30, '30 seconds', 'A short story'],
+          [60, '1 minute', 'A fuller narrative'],
+          [120, '2 minutes', 'A longer sequence'],
+        ]
+          .map(([value, title, desc]) =>
+            choice(String(value), title, desc, state.duration === value)
+          )
+          .join('') +
+        '</div>';
+      break;
+    case 3:
+      stage.innerHTML =
+        heading(
+          '04 / 07 · Story brief',
+          'Tell us your story idea',
+          'Describe the world, the conflict and the ending if you have one in mind.'
+        ) +
+        '<div class="form-panel"><label class="field-label" for="prompt">Story prompt</label><textarea id="prompt" data-field="prompt" maxlength="4000" rows="6" placeholder="A young inventor finds a broken robot in a floating city. Together they try to restore its lights…">' +
+        esc(state.prompt) +
+        '</textarea>' +
+        '<div class="inline-row"><span class="field-hint">You can write in Hindi or English.</span><button class="subtle" type="button" data-action="example">Use example</button></div></div>' +
+        '<div class="form-panel"><label class="field-label" for="planning-mode">Scene planning</label>' +
+        '<select id="planning-mode" data-field="planningMode"><option value="prompt" ' +
+        (state.planningMode !== 'ai' ? 'selected' : '') + '>Follow my prompt · free, local</option>' +
+        '<option value="ai" ' + (state.planningMode === 'ai' ? 'selected' : '') + '>AI-assisted story planning</option></select>' +
+        '<p class="field-hint">Local planning keeps your wording and uses your written dialogue. AI planning can suggest new scenes and lines.</p></div>' +
+        (state.planningMode === 'ai' ? '<div class="form-panel"><label class="check-line"><input type="checkbox" data-field="research" ' +
+        (state.research ? 'checked' : '') +
+        '><span><strong>Use online references</strong><span class="field-hint">Find background information for the story. Sources are shown in the review.</span></span></label>' +
+        (state.research
+          ? '<div class="field research-options"><label class="field-label" for="research-topic">Research topic (optional)</label><input id="research-topic" data-field="researchTopic" maxlength="250" value="' +
+            esc(state.researchTopic) +
+            '" placeholder="e.g. Himalayan mountain villages"><span class="field-hint">Leave blank to search using the story prompt.</span></div>' +
+            (config.webSearchConfigured
+              ? '<div class="field"><label class="field-label" for="research-mode">Reference source</label><select id="research-mode" data-field="researchMode"><option value="wiki" ' +
+                (state.researchMode !== 'web' ? 'selected' : '') +
+                '>Wikipedia</option><option value="web" ' +
+                (state.researchMode === 'web' ? 'selected' : '') +
+                '>Web search · API usage</option></select></div>'
+              : '<p class="field-hint">Source · Wikipedia</p>')
+          : '') +
+        '</div>' : '');
+      break;
+    case 4:
+      ensureCharacters();
+      stage.innerHTML =
+        heading(
+          '05 / 07 · Cast',
+          'Who is in the story?',
+          'Set the number of characters and describe each one. Give every character a unique name.'
+        ) +
+        '<div class="form-panel"><span class="field-label">Number of characters</span><div class="chip-row">' +
+        Array.from(
+          { length: 6 },
+          (_, i) =>
+            '<button type="button" class="chip ' +
+            (state.count === i + 1 ? 'selected' : '') +
+            '" data-count="' +
+            (i + 1) +
+            '" aria-pressed="' +
+            (state.count === i + 1) +
+            '">' +
+            (i + 1) +
+            '</button>'
+        ).join('') +
+        '</div></div>' +
+        cast()
+          .map(
+            (c, i) =>
+              '<div class="form-panel"><div class="card-heading"><span class="avatar">' +
+              (i + 1) +
+              '</span><h3>Character ' +
+              (i + 1) +
+              '</h3></div>' +
+              '<div class="field"><label class="field-label" for="name-' +
+              i +
+              '">Name</label><input id="name-' +
+              i +
+              '" data-character="' +
+              i +
+              '" data-key="name" maxlength="80" value="' +
+              esc(c.name) +
+              '" placeholder="e.g. Mira"></div>' +
+              '<div class="field"><label class="field-label" for="desc-' +
+              i +
+              '">Appearance and personality</label><textarea id="desc-' +
+              i +
+              '" data-character="' +
+              i +
+              '" data-key="description" maxlength="500" rows="3" placeholder="Outfit, age, personality, distinctive features">' +
+              esc(c.description) +
+              '</textarea></div>' +
+              '<div class="field"><label class="field-label" for="voice-' +
+              i +
+              '">Voice direction (optional)</label><input id="voice-' +
+              i +
+              '" data-character="' +
+              i +
+              '" data-key="voice" maxlength="150" value="' +
+              esc(c.voice) +
+              '" placeholder="e.g. warm, calm, youthful"></div>' +
+              '<div class="field"><label class="field-label" for="reference-' +
+              i +
+              '">Character reference image (optional)</label>' +
+              (c.referenceImage
+                ? '<div class="reference-preview"><img src="' +
+                  esc(c.referenceImage) +
+                  '" alt="Character reference"><button type="button" class="subtle" data-action="remove-reference" data-index="' +
+                  i +
+                  '">Remove</button></div>'
+                : '') +
+              '<input type="file" id="reference-' +
+              i +
+              '" data-reference="' +
+              i +
+              '" accept="image/jpeg,image/png,image/webp"><span class="field-hint">Up to three images. Free animation uses the character description. Reference images are available to the paid video mode.</span></div></div>'          )
+          .join('');
+      break;
+    case 5:
+      stage.innerHTML =
+        heading(
+          '06 / 07 · Dialogue',
+          'What should they say?',
+          'Write lines for each character or leave the fields blank for suggested dialogue.'
+        ) +
+        cast()
+          .map(
+            (c, i) =>
+              '<div class="form-panel"><div class="card-heading"><span class="avatar">' +
+              esc(c.name.trim().slice(0, 1).toUpperCase() || i + 1) +
+              '</span><h3>' +
+              esc(c.name || 'Character ' + (i + 1)) +
+              '</h3></div><label class="field-label" for="line-' +
+              i +
+              '">Dialogue</label>' +
+              '<textarea id="line-' +
+              i +
+              '" data-character="' +
+              i +
+              '" data-key="dialogue" maxlength="1500" rows="3" placeholder="' +
+              (state.language === 'Hindi'
+                ? 'संवाद लिखें या खाली छोड़ें'
+                : 'Write lines or leave blank') +
+              '">' +
+              esc(c.dialogue) +
+              '</textarea></div>'
+          )
+          .join('') +
+        '<p class="field-hint">Story generation creates a scene plan with dialogue and camera direction. Voice direction is saved with the cast.</p>';
+      break;
+    case 6:
+      renderStory();
+      break;
+  }
+}
+function renderStory() {
+  if (!state.story || !Array.isArray(state.story.scenes)) {
+    stage.innerHTML = heading(
+      '07 / 07 · Story review',
+      'Your story plan',
+      'Generate a story to see the scene plan.'
+    );
+    return;
+  }
+  const s = state.story;
+  stage.innerHTML =
+    heading(
+      '07 / 07 · Story review',
+      'Your story plan',
+      'Edit any scene or dialogue before exporting your plan.'
+    ) +
+    '<div class="summary-panel"><div class="mini-label">' +
+    esc(state.result?.mode || 'Story draft') +
+    ' · ' +
+    esc(state.language) +
+    '</div><h2 contenteditable="true" data-edit="title" aria-label="Story title">' +
+    esc(s.title) +
+    '</h2>' +
+    '<p contenteditable="true" data-edit="synopsis" aria-label="Synopsis">' +
+    esc(s.synopsis) +
+    '</p></div>' +
+    (state.result?.warning
+      ? '<p class="field-hint">' + esc(state.result.warning) + '</p>'
+      : '') +
+    s.scenes
+      .map(
+        (scene, i) =>
+          '<article class="scene-card"><div class="inline-row"><span class="mini-label">Scene ' +
+          String(i + 1).padStart(2, '0') +
+          ' · ' +
+          esc(scene.durationSeconds) +
+          ' sec</span>' +
+          (config.aiConfigured
+            ? '<button type="button" class="subtle small-button" data-action="revise" data-index="' +
+              i +
+              '">Revise with AI</button>'
+            : '') +
+          '</div><h3 contenteditable="true" data-edit="scene-title" data-index="' +
+          i +
+          '">' +
+          esc(scene.title) +
+          '</h3><div class="field"><span class="field-label">Visual direction</span><p contenteditable="true" data-edit="visual" data-index="' +
+          i +
+          '">' +
+          esc(scene.visual) +
+          '</p></div><div class="field"><span class="field-label">Camera</span><p contenteditable="true" data-edit="camera" data-index="' +
+          i +
+          '">' +
+          esc(scene.camera) +
+          '</p></div><div class="field"><span class="field-label">Dialogue</span>' +
+          (scene.dialogue || [])
+            .map(
+              (d, j) =>
+                '<p><strong>' +
+                esc(d.character) +
+                '</strong> · <span contenteditable="true" data-edit="line" data-index="' +
+                i +
+                '" data-line="' +
+                j +
+                '">' +
+                esc(d.line) +
+                '</span></p>'
+            )
+            .join('') +
+          '</div><div class="field"><span class="field-label">Sound</span>' +
+          '<p contenteditable="true" data-edit="sound" data-index="' +
+          i +
+          '">' +
+          esc(scene.sound) +
+          '</p></div></article>'
+      )
+      .join('') +
+    (state.result?.sources?.length
+      ? '<div class="form-panel"><h3>Online references</h3><ul class="source-list">' +
+        state.result.sources
+          .filter(s => safeLink(s.url))
+          .map(
+            s =>
+              '<li><a href="' +
+              safeLink(s.url) +
+              '" target="_blank" rel="noopener noreferrer">' +
+              esc(s.title) +
+              '</a> <span class="field-hint">' +
+              esc(s.source || 'Source') +
+              '</span>' +
+              (s.extract ? '<p>' + esc(s.extract) + '</p>' : '') +
+              '</li>'
+          )
+          .join('') +
+        '</ul></div>'
+      : '') +
+    '<section id="video-panel" class="form-panel video-panel"></section>' +
+    '<section id="film-output"></section>';
+  renderVideoPanel();
+}
+function clipCount() {
+  return (state.story?.scenes || []).reduce(
+    (sum, scene) => sum + Math.ceil(scene.durationSeconds / (state.renderMode === 'gpu' ? 5 : 15)),
+    0
+  );
+}
+function markVideoStale() {
+  if (state.videoJob) state.videoJob.stale = true;
+}
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-check-video]');
+  if (!button) return;
+  const result = document.querySelector('#video-check-result');
+  button.disabled = true;
+  result.textContent = 'Checking Gemini connection…';
+  try {
+    const response = await request('/api/video-check');
+    const data = await response.json();
+    result.textContent = data.message || data.error || 'The connection check could not finish.';
+  } catch {
+    result.textContent = 'The connection check could not finish. Please try again.';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+function renderVideoPanel() { production.render(); }
+function clipEndpoint(job) { return job.provider === 'gpu' ? '/api/wan/clips' : '/api/clips'; }
+async function startClip(job) {
+  job.phase = 'starting';
+  job.message =
+    'Requesting clip ' + (job.ids.length + 1) + ' of ' + job.total + '.';
+  save();
+  renderVideoPanel();
+  try {
+    const response = await request(clipEndpoint(job), {
+      method: 'POST',
+      body: JSON.stringify({
+        ...job.input,
+        consent: true,
+        index: job.ids.length,
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.id)
+      throw new Error(
+        data.error || 'The provider did not confirm the request.'
+      );
+    job.ids.push(data.id);
+    job.phase = 'polling';
+    job.message =
+      'Generating clip ' + job.ids.length + ' of ' + job.total + '.';
+  } catch (error) {
+    job.status = 'failed';
+    job.phase = 'stopped';
+    job.message =
+      (error.message || 'Request interrupted.') +
+      ' Check the provider before retrying.';
+  }
+  save();
+  renderVideoPanel();
+}
+function pollVideo() {
+  clearTimeout(pollTimer);
+  const job = state.videoJob;
+  if (!job || job.status !== 'running') return;
+  if (job.phase === 'starting') {
+    job.status = 'failed';
+    job.message =
+      'The last request was not confirmed. Check the provider before retrying.';
+    save();
+    renderVideoPanel();
+    return;
+  }
+  pollTimer = setTimeout(async () => {
+    if (state.videoJob !== job || job.status !== 'running') return;
+    try {
+      const id = job.ids[job.urls.length];
+      if (!id) {
+        job.status = 'failed';
+        job.message = 'The clip request was not confirmed.';
+      } else {
+        const response = await request(clipEndpoint(job) + '/' + encodeURIComponent(id));
+        const result = await response.json();
+        if (!response.ok)
+          throw new Error(result.error || 'Could not check the clip.');
+        if (result.status === 'failed') {
+          job.status = 'failed';
+          job.message = result.message || 'The video provider stopped this clip.';
+        } else if (result.status === 'complete' && result.url) {
+          job.urls.push(result.url);
+          if (job.urls.length === job.total) {
+            job.status = 'complete';
+            job.message = 'All clips are ready.';
+          } else {
+            await startClip(job);
+          }
+        }
+      }
+    } catch (error) {
+      job.message =
+        'Checking the provider again shortly. ' + (error.message || '');
+    }
+    save();
+    renderVideoPanel();
+    pollVideo();
+  }, 7000);
+}
+async function beginVideo() {
+  const dialog = document.querySelector('#video-dialog');
+  const submit = document.querySelector('#confirm-video');
+  if (submit.disabled || !state.story) return;
+  submit.disabled = true;
+  const job = {
+    status: 'running',
+    provider: state.renderMode === 'gpu' ? 'gpu' : 'gemini',
+    phase: 'starting',
+    total: clipCount(),
+    ids: [],
+    urls: [],
+    message: 'Starting the first clip.',
+    input: structuredClone({
+      style: state.style,
+      language: state.language,
+      characters: cast(),
+      story: state.story,
+    }),
+  };
+  state.videoJob = job;
+  save();
+  dialog.close();
+  renderVideoPanel();
+  await startClip(job);
+  submit.disabled = false;
+  pollVideo();
+}
+async function refreshClips(job) {
+  for (let i = 0; i < job.urls.length; i++) {
+    const response = await request(
+      clipEndpoint(job) + '/' + encodeURIComponent(job.ids[i])
+    );
+    const data = await response.json();
+    if (!response.ok || !data.url)
+      throw new Error(data.error || 'Could not refresh the clip.');
+    job.urls[i] = data.url;
+  }
+  save();
+}
+async function combineClips(job) {
+  await refreshClips(job);
+  return combineFilm(job.urls, message => {
+    const status = document.querySelector('#combine-status');
+    if (status) status.textContent = message;
+  });
+}
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-video-action]');
+  if (!button || !state.videoJob) return;
+  const status = document.querySelector('#combine-status');
+  button.disabled = true;
+  try {
+    if (button.dataset.videoAction === 'refresh') {
+      await refreshClips(state.videoJob);
+      renderVideoPanel();
+    } else {
+      status.textContent = 'Combining clips. Keep this tab open.';
+      const blob = await combineClips(state.videoJob);
+      await saveFilm(blob, state.videoJob.input, state.videoJob.provider === 'gpu' ? 'Own GPU · Wan' : 'Gemini AI video');
+      status.textContent = 'Playable film is ready.';
+    }
+  } catch (error) {
+    if (status)
+      status.textContent = error.message || 'Could not combine clips.';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+async function reviseScene() {
+  const dialog = document.querySelector('#revision-dialog');
+  const submit = document.querySelector('#confirm-revision');
+  const error = document.querySelector('#revision-error');
+  const direction = document.querySelector('#revision-direction').value.trim();
+  if (!direction || revisionIndex < 0 || submit.disabled) return;
+  submit.disabled = true;
+  error.textContent = '';
+  try {
+    const response = await request('/api/scene', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        story: state.story,
+        index: revisionIndex,
+        language: state.language,
+        characters: textCast(),
+        direction,
+      }),
+      signal: AbortSignal.timeout(90000),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.scene)
+      throw new Error(data.error || 'Could not revise the scene.');
+    state.story.scenes[revisionIndex] = data.scene;
+    markVideoStale();
+    save();
+    dialog.close();
+    renderStory();
+  } catch (err) {
+    error.textContent = err.message || 'Could not revise the scene.';
+  } finally {
+    submit.disabled = false;
+  }
+}
+function renderFooter() {
+  const back = state.step
+    ? '<button type="button" class="secondary" data-action="back" ' +
+      (busy ? 'disabled' : '') +
+      '>' +
+      icon('back') +
+      ' Back</button>'
+    : '<span class="footer-note">Step 1 of 7</span>';
+  let right;
+  if (state.step === 6) {
+    right =
+      '<button type="button" class="secondary" data-action="export">' +
+      icon('download') +
+      ' Export plan</button>';
+  } else {
+    right =
+      '<button type="button" class="primary" data-action="next" ' +
+      (busy || !valid(state.step) ? 'disabled' : '') +
+      '>' +
+      (busy
+        ? '<span class="spinner"></span> Generating…'
+        : state.step === 5
+          ? icon('spark') + ' Generate story'
+          : 'Continue ' + icon('arrow')) +
+      '</button>';
+  }
+  footer.innerHTML =
+    '<div class="footer-left">' +
+    back +
+    '</div><div class="footer-right">' +
+    right +
+    '</div>';
+}
+function showMessage(text) {
+  errorText = text;
+  message.textContent = text;
+  message.hidden = !text;
+}
+function render() {
+  renderNav();
+  renderStage();
+  renderFooter();
+  showMessage(errorText);
+}
+function go(step) {
+  state.step = step;
+  errorText = '';
+  save();
+  render();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+function invalidate() {
+  state.story = null;
+  state.result = null;
+  markVideoStale();
+}
+function usePromptPlan(warning = '') {
+  state.story = makePromptStory({ prompt: state.prompt, duration: state.duration, characters: textCast() });
+  state.result = { mode: 'Prompt-first · local', sources: [], warning };
+  markVideoStale();
+  busy = false;
+  stage.inert = false;
+  go(6);
+}
+async function generate() {
+  if (busy || ![0, 1, 2, 3, 4, 5].every(valid)) return;
+  if (state.planningMode !== 'ai') { usePromptPlan(); return; }
+  busy = true;
+  stage.inert = true;
+  showMessage('');
+  renderNav();
+  renderFooter();
+  try {
+    const response = await request('/api/story', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        style: state.style,
+        language: state.language,
+        duration: state.duration,
+        prompt: state.prompt,
+        research: state.research,
+        researchTopic: state.researchTopic,
+        researchMode: config.webSearchConfigured ? state.researchMode : 'wiki',
+        characters: textCast(),
+      }),
+      signal: AbortSignal.timeout(180000),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.story || !Array.isArray(data.story.scenes))
+      throw new Error(data.error || 'Could not generate the story.');
+    state.story = data.story;
+    state.result = {
+      mode: data.mode,
+      sources: data.sources || [],
+      warning: data.warning || '',
+    };
+    markVideoStale();
+    busy = false;
+    stage.inert = false;
+    go(6);
+  } catch (error) {
+    usePromptPlan('AI planning was unavailable. A local prompt-first plan was created without online references.');
+  }
+}
+function exportPlan() {
+  const plan = {
+    project: 'Kathaverse',
+    style: styles.find(s => s.id === state.style)?.title,
+    language: state.language,
+    duration: state.duration,
+    prompt: state.prompt,
+    characters: textCast(),    ...state.result,
+    story: state.story,
+  };
+  const blob = new Blob([JSON.stringify(plan, null, 2)], {
+    type: 'application/json',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'kathaverse-story-plan.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button || busy) return;
+  if (button.hasAttribute('data-close-dialog')) {
+    button.closest('dialog')?.close();
+    return;
+  }
+  if (button.dataset.step !== undefined) {
+    const step = Number(button.dataset.step);
+    if (step < 6 && reachable(step)) go(step);
+    else if (step === 6 && state.story) go(6);
+    return;
+  }
+  if (button.dataset.choice !== undefined) {
+    const value = button.dataset.choice;
+    if (state.step === 0) state.style = value;
+    if (state.step === 1) state.language = value;
+    if (state.step === 2) state.duration = Number(value);
+    invalidate();
+    save();
+    render();
+    return;
+  }
+  if (button.dataset.count !== undefined) {
+    state.count = Number(button.dataset.count);
+    ensureCharacters();
+    invalidate();
+    save();
+    render();
+    return;
+  }
+  switch (button.dataset.action) {
+    case 'back':
+      go(Math.max(0, state.step - 1));
+      break;
+    case 'next':
+      if (!valid(state.step)) return;
+      if (state.step === 5) generate();
+      else go(state.step + 1);
+      break;
+    case 'example':
+      state.prompt =
+        'A young inventor finds a broken robot in a floating city. Together they try to restore the city’s lights before sunrise.';
+      invalidate();
+      save();
+      render();
+      document.querySelector('#prompt')?.focus();
+      break;
+    case 'export':
+      exportPlan();
+      break;
+    case 'remove-reference': {
+      const c = state.characters[Number(button.dataset.index)];
+      if (c) {
+        c.referenceImage = '';
+        markVideoStale();
+        save();
+        renderStage();
+      }
+      break;
+    }
+    case 'revise':
+      revisionIndex = Number(button.dataset.index);
+      document.querySelector('#revision-direction').value = '';
+      document.querySelector('#revision-error').textContent = '';
+      document.querySelector('#revision-dialog').showModal();
+      break;
+    case 'render-video': {
+      const refs = cast().filter(c => c.referenceImage).length;
+      document.querySelector('#video-details').textContent = state.renderMode === 'gpu'
+        ? 'This will run ' + clipCount() + ' clips on your GPU. Rendering can take a long time. Character reference images are not sent to this worker.'
+        : 'This will request ' +
+        clipCount() +
+        ' clip' +
+        (clipCount() === 1 ? '' : 's') +
+        ' from the video provider. API charges may apply.' +
+        (refs
+          ? ' Your ' +
+            refs +
+            ' character reference image' +
+            (refs === 1 ? '' : 's') +
+            ' will be sent with each clip.'
+          : '');
+      document.querySelector('#video-error').textContent = '';
+      document.querySelector('#video-dialog').showModal();
+      break;
+    }
+  }
+});
+document.addEventListener('input', event => {
+  const el = event.target;
+  if (el.dataset.field === 'prompt') {
+    state.prompt = el.value;
+    invalidate();
+  } else if (el.dataset.field === 'research') {
+    state.research = el.checked;
+    invalidate();
+    renderStage();
+  } else if (el.dataset.field === 'planningMode') {
+    state.planningMode = el.value === 'ai' ? 'ai' : 'prompt';
+    invalidate();
+    renderStage();
+  } else if (
+    el.dataset.field === 'researchTopic' ||
+    el.dataset.field === 'researchMode'
+  ) {
+    state[el.dataset.field] = el.value;
+    invalidate();
+  } else if (el.dataset.character !== undefined) {
+    const c = state.characters[Number(el.dataset.character)];
+    if (
+      c &&
+      ['name', 'description', 'voice', 'dialogue'].includes(el.dataset.key)
+    ) {
+      c[el.dataset.key] = el.value;
+      invalidate();
+    }
+  } else if (el.dataset.edit && state.story) {
+    const wasStale = state.videoJob?.stale;
+    markVideoStale();
+    if (state.videoJob && !wasStale) renderVideoPanel();
+    const scene = state.story.scenes[Number(el.dataset.index)];
+    const value = el.innerText.trim();
+    if (el.dataset.edit === 'title' || el.dataset.edit === 'synopsis')
+      state.story[el.dataset.edit] = value;
+    else if (scene && el.dataset.edit === 'scene-title') scene.title = value;
+    else if (scene && el.dataset.edit === 'line')
+      scene.dialogue[Number(el.dataset.line)].line = value;
+    else if (scene && ['visual', 'camera', 'sound'].includes(el.dataset.edit))
+      scene[el.dataset.edit] = value;
+  } else return;
+  save();
+  renderNav();
+  if (state.step !== 6) renderFooter();
+});
+document.addEventListener('change', async event => {
+  const el = event.target;
+  if (el.dataset.reference === undefined || !el.files?.[0]) return;
+  const index = Number(el.dataset.reference);
+  const character = state.characters[index];
+  const file = el.files[0];
+  el.value = '';
+  if (!character) return;
+  if (
+    !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+    file.size > 12000000
+  ) {
+    showMessage('Choose a JPEG, PNG or WebP image smaller than 12 MB.');
+    return;
+  }
+  if (
+    !character.referenceImage &&
+    cast().filter(c => c.referenceImage).length >= 3
+  ) {
+    showMessage(
+      'A video can use up to three reference images. Remove one first.'
+    );
+    return;
+  }
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas
+      .getContext('2d')
+      .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    let data = canvas.toDataURL('image/jpeg', 0.82);
+    if (data.length > 220000) data = canvas.toDataURL('image/jpeg', 0.55);
+    if (data.length > 220000) throw new Error('Image is too large.');
+    character.referenceImage = data;
+    markVideoStale();
+    save();
+    showMessage('');
+    if (state.step === 4) renderStage();
+  } catch {
+    showMessage('This image could not be processed. Try a smaller image.');
+  } finally {
+    bitmap?.close();
+  }
+});
+document.querySelector('#confirm-video').addEventListener('click', beginVideo);
+document
+  .querySelector('#confirm-revision')
+  .addEventListener('click', reviseScene);
+document.querySelector('#reset-button').innerHTML = icon('reset');
+document
+  .querySelector('#reset-button')
+  .addEventListener('click', () =>
+    document.querySelector('#reset-dialog').showModal()  );
+document.querySelector('#reset-dialog').addEventListener('close', event => {
+  if (event.target.returnValue === 'reset') {
+    clearTimeout(pollTimer);
+    production.cancel();
+    state = initial();
+    save();
+    render();
+    window.scrollTo(0, 0);
+  }
+  event.target.returnValue = '';
+});
+request('/api/config')
+  .then(r => r.json())
+  .then(data => {
+    config = { ...config, ...data };
+    document.querySelector('#engine-status').textContent = config.aiConfigured
+      ? 'AI story engine connected'
+      : 'Story planner · AI key optional';
+    if (state.step === 3) renderStage();
+    if (state.step === 6) {
+      if (config.aiConfigured) {
+        document.querySelectorAll('.scene-card .inline-row').forEach((row, index) => {
+          if (row.querySelector('[data-action="revise"]')) return;
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'subtle small-button';
+          button.dataset.action = 'revise';
+          button.dataset.index = String(index);
+          button.textContent = 'Revise with AI';
+          row.append(button);
+        });
+      }
+      production.render();
+    }
+  })
+  .catch(() => {
+    document.querySelector('#engine-status').textContent =
+      'Story engine unavailable';
+  });
+document.querySelector('#brand-name').textContent = 'Kathaverse';
+document.title = 'Kathaverse Studio | Story and Animation Maker';
+render();
+pollVideo();
+
+
+openSharedFilm();

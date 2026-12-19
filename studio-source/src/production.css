@@ -1,0 +1,70 @@
+.render-modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.render-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #171722;
+  cursor: pointer;
+}
+.render-mode.selected { border-color: var(--accent); }
+.render-mode input, .check-line input { accent-color: var(--accent); }
+.render-mode strong, .render-mode small { display: block; }
+.render-mode small { margin-top: 4px; color: var(--muted); line-height: 1.45; }
+#render-canvas, .film-player video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #09090e;
+  border-radius: 12px;
+  margin: 14px 0;
+}
+.film-player, #film-output { margin-top: 20px; }
+.film-actions, .share-links {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.share-links a, .shared-film-page > a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.publish-confirm {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.shared-film-view .app-shell { display: none; }
+.shared-film-page {
+  max-width: 900px;
+  margin: 32px auto;
+  padding: 24px;
+  color: var(--text, #eee);
+}
+.shared-film-page h1 { overflow-wrap: anywhere; }
+.share-links[hidden], .publish-confirm[hidden] { display: none; }
+.storyboard-dialog {
+  width: min(860px, calc(100% - 24px)); max-height: 90vh; overflow: auto;
+  color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 18px; padding: 22px;
+}
+.storyboard-dialog::backdrop { background: #090910b8; }
+.storyboard-head, .storyboard-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.storyboard-head { justify-content: space-between; }
+.storyboard-head h2 { margin: 4px 0 12px; }
+.storyboard-dialog canvas { display: block; width: 100%; height: auto; border-radius: 12px; background: #111525; }
+.storyboard-controls { margin: 14px 0; }
+.storyboard-controls label { display: flex; align-items: center; gap: 8px; }
+.storyboard-controls select { max-width: 200px; }
+.storyboard-time { flex: 1; }
+.storyboard-time input { flex: 1; accent-color: var(--accent); }

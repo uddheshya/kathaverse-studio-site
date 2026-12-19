@@ -1,0 +1,9 @@
+torch>=2.4
+diffusers>=0.35.1,<1
+transformers>=4.49,<5
+accelerate>=1.2,<2
+sentencepiece
+ftfy
+imageio[ffmpeg]
+fastapi>=0.115,<1
+uvicorn>=0.30,<1

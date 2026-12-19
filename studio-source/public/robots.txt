@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kathaverse-studio-a7x3rr.v2.appdeploy.ai/sitemap.xml

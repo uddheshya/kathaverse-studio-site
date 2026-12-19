@@ -1,0 +1,183 @@
+[
+  {
+    "name": "Create and edit a story plan",
+    "sanity": true,
+    "viewport": "desktop",
+    "covers": [
+      "style and language selection",
+      "duration and cast",
+      "story generation",
+      "scene editing",
+      "draft persistence",
+      "plan export"
+    ],
+    "description": "Creates a short story, edits its title, and retains the draft after reload.",
+    "steps": [
+      "Choose Cinematic CGI, English and 15 seconds",
+      "Enter a story about an inventor finding a robot; turn off online references",
+      "Name the character Mira, continue through dialogue and generate the story",
+      "Edit the story title to Robot at Dawn and reload",
+      "Use Export plan"
+    ],
+    "expected": "The edited title and scene cards remain after reload, and a JSON plan can be downloaded."
+  },
+  {
+    "name": "Use online story references",
+    "viewport": "desktop",
+    "covers": [
+      "online research",
+      "reference links",
+      "source review",
+      "AI scene revision"
+    ],
+    "description": "Uses a specific research topic, reviews the sources, and revises a scene.",
+    "steps": [
+      "Choose Stylized 3D, English and 15 seconds",
+      "Enter a fictional story set in Jaipur and select AI-assisted planning with online references enabled",
+      "Set the research topic to Jaipur and name the character Tara",
+      "Continue through dialogue and generate the story",
+      "Revise the first scene with a direction to use a wider camera shot"
+    ],
+    "expected": "The review shows reference links or a visible research availability message, and an editable story."
+  },
+  {
+    "name": "Retain and reset a mobile draft",
+    "viewport": "mobile",
+    "covers": [
+      "mobile wizard",
+      "cast editing",
+      "local draft persistence",
+      "reset confirmation"
+    ],
+    "description": "Checks that a partially completed project survives reload and reset requires confirmation.",
+    "steps": [
+      "Choose Anime 2D and Hindi, then select 30 seconds",
+      "Enter a story prompt and reload",
+      "Open Start a new project and choose Keep draft",
+      "Open Start a new project again and confirm Start over"
+    ],
+    "expected": "The prompt survives the reload and cancel action, then the confirmed reset returns to style selection."
+  },
+  {
+    "name": "Recover from an AI story generation error",
+    "viewport": "desktop",
+    "covers": [
+      "backend failure handling",
+      "retained user input"
+    ],
+    "description": "A failed AI story request falls back to local planning and preserves the brief.",
+    "qa_faults": [
+      {
+        "method": "POST",
+        "path": "/api/story",
+        "status": 503,
+        "body_json": {
+          "error": "Story generation could not finish. Please try again."
+        }
+      }
+    ],
+    "steps": [
+      "Choose Fairytale 3D, English and 15 seconds",
+      "Enter a story prompt, select AI-assisted planning, name the character Leo and continue to dialogue",
+      "Generate the story",
+      "Return to the story prompt"
+    ],
+    "expected": "A fallback notice and an editable locally generated story are visible, and the original prompt is retained."
+  },
+  {
+    "name": "Confirm video requests before rendering",
+    "viewport": "mobile",
+    "covers": [
+      "video confirmation",
+      "provider failure handling",
+      "video cost notice",
+      "video connection diagnostics"
+    ],
+    "description": "Checks the video confirmation and displays a provider failure without losing the story.",
+    "qa_faults": [
+      {
+        "method": "GET",
+        "path": "/api/video-check",
+        "status": 503,
+        "body_json": {
+          "error": "The connection check could not finish."
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/api/clips",
+        "status": 502,
+        "body_json": {
+          "error": "The video provider declined the request."
+        }
+      }
+    ],
+    "steps": [
+      "Choose Cinematic CGI, English and 15 seconds",
+      "Enter a short story, name the character and generate the story",
+      "Select Gemini paid and check the video connection",
+      "Select Render with Gemini and inspect the cost notice",
+      "Confirm render"
+    ],
+    "expected": "The connection diagnostic and provider error are visible, and the story remains editable."
+  },
+  {
+    "name": "Preview and render a prompt-first story locally",
+    "sanity": true,
+    "viewport": "desktop",
+    "covers": [
+      "local prompt planning",
+      "scene subject recognition",
+      "storyboard preview",
+      "scene ambience",
+      "free video rendering"
+    ],
+    "description": "Checks prompt-first planning and preview without requesting AI story generation.",
+    "steps": [
+      "Choose Stylized 3D, English and 15 seconds",
+      "Enter A red cat runs through a forest. Then a blue robot waves in a city.",
+      "Keep Follow my prompt selected, name a character and generate the story",
+      "Open Preview storyboard, play and switch scenes, then close it",
+      "Generate free video and play the result"
+    ],
+    "expected": "The story is marked prompt-first, the preview shows the recognized setting and subjects, and a playable film is available."
+  },
+  {
+    "name": "Generate, play and share a free film",
+    "viewport": "desktop",
+    "covers": [
+      "browser animation recording",
+      "dialogue voice",
+      "film playback",
+      "download",
+      "public link",
+      "shared playback",
+      "copy and social sharing"
+    ],
+    "description": "Creates a short illustrated film and opens its published link.",
+    "steps": [
+      "Create a 15 second story with an English dialogue line and generate the story",
+      "Select Free animation and Generate free video",
+      "Wait for the render and play the resulting video",
+      "Download the film and select Copy link",
+      "Confirm Publish link and open the copied link in a second browser context"
+    ],
+    "expected": "The video plays in the studio and shared view, and download and sharing controls are visible."
+  },
+  {
+    "name": "Check the own GPU mode",
+    "viewport": "mobile",
+    "covers": [
+      "GPU mode selection",
+      "GPU connection diagnostics",
+      "unconfigured GPU guardrail"
+    ],
+    "description": "Checks the own GPU option explains its setup requirement when no worker is connected.",
+    "steps": [
+      "Create a short story and open the film production panel",
+      "Select Own GPU Wan",
+      "Check GPU connection"
+    ],
+    "expected": "The connection status is visible, and rendering is disabled until a worker is configured."
+  }
+]

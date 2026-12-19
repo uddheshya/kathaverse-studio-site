@@ -1,0 +1,231 @@
+// A local, deterministic scene planner. The original wording remains in each shot.
+const beatBreak = /(?:[.!?।;]+\s+|\n+|\s+(?=(?:and then|then|next|finally|after that|फिर|इसके बाद|अंत में)\s))/iu;
+const targetShots = { 15: 3, 30: 4, 60: 5, 120: 6 };
+
+export function makePromptStory(brief) {
+  const duration = Number(brief.duration);
+  const prompt = String(brief.prompt || '').trim();
+  if (!prompt || !targetShots[duration]) throw new Error('Add a prompt and choose a duration.');
+  const beats = prompt.split(beatBreak).map(s => s.trim()).filter(Boolean);
+  const count = Math.max(Math.ceil(duration / 60), Math.min(targetShots[duration], beats.length));
+  const scenes = Array.from({ length: count }, (_, i) => {
+    const start = Math.floor(i * beats.length / count);
+    const end = Math.max(start + 1, Math.floor((i + 1) * beats.length / count));
+    const visual = beats.slice(start, end).join('. ') || prompt;
+    return {
+      title: 'Shot ' + String(i + 1).padStart(2, '0'),
+      visual,
+      camera: ['Wide shot', 'Medium shot', 'Close shot', 'Tracking shot'][i % 4],
+      sound: /rain|बारिश|baarish/iu.test(visual) ? 'Rain ambience' :
+        /forest|bird|jungle|जंगल|पक्षी/iu.test(visual) ? 'Forest ambience' : '',
+      durationSeconds: Math.floor(duration / count) + (i < duration % count ? 1 : 0),
+      dialogue: [],
+    };
+  });
+  const lines = (brief.characters || []).flatMap(character =>
+    String(character.dialogue || '').split(/\n+|(?<=[.!?।])\s+/u).map(line => line.trim()).filter(Boolean)
+      .map(line => ({ character: character.name, line })));
+  if (!lines.length && brief.characters?.[0]?.name) {
+    for (const match of prompt.matchAll(/["“]([^"”\n]{1,400})["”]/gu)) {
+      lines.push({ character: brief.characters[0].name, line: match[1] });
+    }
+  }
+  lines.slice(0, 72).forEach((line, i, all) => {
+    const index = Math.min(count - 1, Math.floor(i * count / all.length));
+    if (scenes[index].dialogue.length < 12) scenes[index].dialogue.push(line);
+  });
+  return {
+    title: prompt.split(/[.!?।\n]/u)[0].slice(0, 70) || 'Prompt story',
+    synopsis: prompt,
+    logline: '',
+    scenes,
+  };
+}
+
+const subjects = [
+  ['robot', 'robots?|रोबोट|robot'], ['cat', 'cats?|kittens?|बिल्ली|billi'],
+  ['dog', 'dogs?|pupp(?:y|ies)|कुत्त[ाीेे]|कुतिया|kutta|kuttiya'],
+  ['rabbit', 'rabbits?|bunn(?:y|ies)|खरगोश|khargosh'],
+  ['bird', 'birds?|sparrows?|parrots?|पक्षी|चिड़िया|चिड़िया|पंछी|chidiya'],
+  ['fish', 'fish(?:es)?|मछली|machhli'], ['dragon', 'dragons?|ड्रैगन'],
+  ['car', 'cars?|taxi|bus(?:es)?|गाड़ी|गाड़ी|कार|gaadi'],
+  ['bicycle', 'bicycles?|bikes?|साइकिल|cycle'], ['train', 'trains?|metro|ट्रेन|रेलगाड़ी'],
+  ['boat', 'boats?|ships?|sailboats?|नाव|जहाज|jahaz'],
+  ['rocket', 'rockets?|spaceships?|starships?|रॉकेट|अंतरिक्षयान'],
+  ['book', 'books?|notebooks?|किताब|पुस्तक|kitab'], ['cup', 'cups?|mugs?|चाय का कप|कप'],
+  ['laptop', 'laptops?|computers?|लैपटॉप|कंप्यूटर'],
+  ['flower', 'flowers?|roses?|फूल|phool'], ['ball', 'balls?|गेंद|gend'],
+  ['house', 'houses?|cottages?|घर|मकान|ghar'], ['castle', 'castles?|palaces?|महल|किला'],
+  ['table', 'tables?|desks?|मेज़|मेज|table'],
+  ['tree', 'trees?|पेड़|पेड़|ped'], ['person', 'people|persons?|girls?|boys?|women|woman|men|man|children|child|inventors?|लड़की|लड़की|लड़का|लड़का|इंसान|बच्चा|महिला|आदमी'],
+];
+const actionPatterns = [
+  ['run', 'runs?|running|sprints?|दौड़\u094d?ता|दौड़\u094d?ती|दौड़ना|daud'],
+  ['walk', 'walks?|walking|strolls?|steps?|चलता|चलती|चलना|chal(?:ta|ti|na)'],
+  ['fly', 'flies|flying|soars?| उड़\u094d?ता|उड़ती|उड़ना|ud(?:ta|ti|na)'],
+  ['swim', 'swims?|swimming|तैरता|तैरती|तैरना'],
+  ['jump', 'jumps?|jumping|leaps?|कूदता|कूदती|कूदना'],
+  ['drive', 'drives?|driving|rides?|riding|चलाती|चलाते'],
+  ['spin', 'spins?|spinning|rotates?|rolls?|rolling|घूमता|घूमती|घूमना'],
+  ['wave', 'waves?|waving|salutes?|हाथ हिलाता|हाथ हिलाती'],
+  ['sit', 'sits?|sitting|seated|बैठता|बैठती|बैठा|बैठी'],
+  ['stop', 'stops?|stopping|halts?|रुकता|रुकती|रुकना'],
+  ['talk', 'talks?|talking|speaks?|speaking|says?|बोलता|बोलती|कहता|कहती'],
+  ['open', 'opens?|opening|खोलता|खोलती|खुलता|खुलती'],
+];
+const colorValues = {
+  red: '#df5148', blue: '#4586d6', green: '#43a46e', yellow: '#e9ba38',
+  purple: '#9c69c9', pink: '#e778a7', orange: '#ee8c38', white: '#e8e9e8',
+  black: '#303443', brown: '#966044', golden: '#d9a936', silver: '#a6bac8',
+  लाल: '#df5148', नीला: '#4586d6', हरा: '#43a46e', पीला: '#e9ba38',
+  laal: '#df5148', neela: '#4586d6', hara: '#43a46e',
+};
+function matches(pattern, text) {
+  const re = new RegExp('(?<![\\p{L}\\p{N}])(?:' + pattern + ')(?![\\p{L}\\p{N}])', 'giu');
+  return [...text.matchAll(re)].map(m => ({ index: m.index, end: m.index + m[0].length, text: m[0] }));
+}
+function escapePattern(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+function findColor(text, index) {
+  if (index < 0) return '';
+  const before = text.slice(Math.max(0, index - 24), index).toLowerCase();
+  for (const [name, value] of Object.entries(colorValues)) {
+    if (new RegExp('(?:^|[^\\p{L}])' + escapePattern(name) + '[\\s-]*$', 'iu').test(before)) return value;
+  }
+  return '';
+}
+function kindOf(text) {
+  const found = subjects.flatMap(([kind, pattern]) => matches(pattern, text).map(m => ({ ...m, kind })))
+    .sort((a, b) => a.index - b.index);
+  return found[0]?.kind || 'person';
+}
+const environments = new Map();
+export function environment(text) {
+  if (environments.has(text)) return environments.get(text);
+  const rules = [
+    ['space', 'outer space|space station|spacecraft|galaxy|planet|moon|अंतरिक्ष|ग्रह|चाँद|चांद'],
+    ['interior', 'kitchen|bedroom|classroom|living room|laboratory|lab|office|room|रसोई|कमरा|कक्षा|प्रयोगशाला'],
+    ['castle', 'castle|palace|महल|किला'], ['city', 'city|street|urban|town|शहर|सड़क|सड़क|shehar'],
+    ['snow', 'snow|snowy|ice|glacier|बर्फ|हिमालय'], ['desert', 'desert|sand dunes?|रेगिस्तान|रेतीला'],
+    ['water', 'ocean|sea|beach|river|lake|समुद्र|नदी|झील'],
+    ['forest', 'forest|jungle|woods|जंगल|वन|jungle'], ['mountain', 'mountains?|hills?|पहाड़|पर्वत'],
+  ];
+  const result = rules.find(([, pattern]) => matches(pattern, text).length)?.[0] || 'land';
+  if (environments.size >= 128) environments.clear();
+  environments.set(text, result);
+  return result;
+}
+export function planScene(scene, characters = [], previousEnvironment = 'land') {
+  const text = String(scene.visual || scene.title || '');
+  const actions = actionPatterns.flatMap(([kind, pattern]) => matches(pattern, text).map(m => ({ ...m, kind })));
+  const found = subjects.flatMap(([kind, pattern]) => matches(pattern, text).map(m => ({ ...m, kind })))
+    .sort((a, b) => a.index - b.index);
+  const cast = [];
+  for (const [index, person] of characters.slice(0, 6).entries()) {
+    const named = person.name ? matches(escapePattern(person.name), text)[0] : null;
+    const statedKind = named && found.find(item => item.index >= named.end &&
+      /^\s*(?:is|as|the|a|an|,)?\s*(?:a|an|the)?\s*$/iu.test(text.slice(named.end, item.index)));
+    const speaking = (scene.dialogue || []).some(d => String(d.character).toLowerCase() === String(person.name).toLowerCase());
+    if (named || speaking) cast.push({ kind: statedKind?.kind || kindOf(person.description || ''), index: named?.index ?? 10000 + index,
+      name: person.name, description: person.description || '', castIndex: index, color: findColor(text, named?.index ?? -100) });
+  }
+  const usedKinds = new Set();
+  const entities = [...cast];
+  const seen = new Set();
+  for (const item of found) {
+    const before = text.slice(Math.max(0, item.index - 18), item.index);
+    if (/(?:no|without|बिना)\s+(?:any\s+)?$/iu.test(before)) continue;
+    if (cast.some(c => c.index === item.index && c.name?.toLowerCase() === item.text.toLowerCase())) continue;
+    const assigned = cast.find(c => c.kind === item.kind && !usedKinds.has(c));
+    if (assigned) { usedKinds.add(assigned); seen.add(item.kind); if (assigned.index > 9999) assigned.index = item.index; continue; }
+    if (item.kind === 'tree' && environment(text) === 'forest') continue;
+    if (seen.has(item.kind) && !/(?:another|second|other|दूसर[ाीे])\s+(?:[\p{L}-]+\s+)?$/iu.test(before)) continue;
+    seen.add(item.kind);
+    const quantity = /(?:two|2|दो)\s+(?:[\p{L}-]+\s+)?$/iu.test(before) ? 2 :
+      /(?:three|3|तीन)\s+(?:[\p{L}-]+\s+)?$/iu.test(before) ? 3 : 1;
+    for (let n = 0; n < quantity; n++) entities.push({ ...item, color: findColor(text, item.index), copy: n });
+  }
+  entities.sort((a, b) => a.index - b.index);
+  const selected = entities.slice(0, 8);
+  const assignedActions = new Map();
+  for (const action of actions.sort((a, b) => a.index - b.index)) {
+    const preceding = selected.filter(e => e.index <= action.index && action.index - e.index < 55);
+    const owner = preceding.at(-1) || selected.find(e => e.index > action.index && e.index - action.index < 20);
+    if (!owner) continue;
+    const owners = selected.filter(e => e.index === owner.index);
+    const ownerIndex = selected.indexOf(owner);
+    const earlier = selected[ownerIndex - 1];
+    if (earlier && /^\s*(?:and|और|तथा)\s*$/iu.test(text.slice(earlier.index + (earlier.text?.length || earlier.name?.length || 0), owner.index)))
+      owners.push(earlier);
+    owners.forEach(e => {
+      const list = assignedActions.get(e) || []; list.push(action.kind); assignedActions.set(e, list);
+    });
+  }
+  const result = {
+    environment: environment(text) === 'land' ? previousEnvironment : environment(text),
+    night: /night|midnight|dark sky|रात|raat/iu.test(text),
+    sunset: /sunset|dusk|evening|शाम|सूर्यास्त/iu.test(text),
+    rain: /rain|storm|बारिश|वर्षा|baarish/iu.test(text),
+    snow: /snow|snowy|बर्फ/iu.test(text),
+    camera: String(scene.camera || ''),
+    direction: /right\s+to\s+left|towards?\s+the\s+left|दाएँ से बाएँ/iu.test(text) ? -1 : 1,
+    entities: selected.map((entity, i) => {
+      const entityActions = assignedActions.get(entity) || [];
+      const around = text.slice(Math.max(0, entity.index - 15), Math.min(text.length, entity.index + 28));
+      const side = /\b(left|बाएँ|बाईं)\b/iu.test(around) ? 0.23 : /\b(right|दाएँ|दाईं)\b/iu.test(around) ? 0.77 : null;
+      const apparel = entity.kind === 'person' && new RegExp('(' + Object.keys(colorValues).map(escapePattern).join('|') +
+        ')\\s+(?:dress|shirt|coat|jacket|sweater|kurta|sari|saree|कुर्ता|कपड़े)', 'iu')
+        .exec((entity.description || '') + ' ' + text.slice(Math.max(0, entity.index-30), entity.index+70));
+      return { ...entity, action: entityActions[0] || 'still', gesture: entityActions.includes('wave') ? 'wave' : '',
+        positioned: side !== null, x: side ?? (selected.length === 1 ? 0.5 : 0.2 + 0.6 * i / (selected.length - 1)),
+        color: entity.color || (apparel ? colorValues[apparel[1].toLowerCase()] : '') || findColor(entity.description || '', 0) ||
+          Object.entries(colorValues).find(([name]) => matches(escapePattern(name), entity.description || '').length)?.[1] || '',
+      };
+    }),
+  };
+  const dialogue = scene.dialogue || [];
+  result.entities.forEach(entity => {
+    entity.speaking = Boolean(entity.name && dialogue.some(d =>
+      String(d.character || '').toLowerCase() === entity.name.toLowerCase()));
+    if (!['book','cup','laptop','flower','ball'].includes(entity.kind)) return;
+    const holder = result.entities.find(other => {
+      if (!['person','robot'].includes(other.kind) || other.index > entity.index) return false;
+      return /hold(?:s|ing)?|carr(?:y|ies|ying)|reads?|drinks?|पकड़|लिए|हाथ में/iu
+        .test(text.slice(other.index, entity.index));
+    });
+    if (holder) entity.heldBy = result.entities.indexOf(holder);
+    else {
+      const table = result.entities.find(other => other.kind === 'table');
+      if (table && /\bon\b|on top|पर|ऊपर/iu.test(text.slice(Math.min(table.index, entity.index), Math.max(table.index, entity.index) + 12)))
+        entity.onTable = result.entities.indexOf(table);
+    }
+  });
+  const independent = result.entities.filter(e => e.heldBy === undefined && e.onTable === undefined);
+  independent.forEach((entity, i) => {
+    if (!entity.positioned) entity.x = independent.length === 1 ? .5 : .2 + .6*i/(independent.length-1);
+  });
+  return result;
+}
+
+export function planStory(scenes, characters = []) {
+  const plans = [];
+  scenes.forEach(scene => {
+    const previous = plans.at(-1);
+    const plan = planScene(scene, characters, previous?.environment || 'land');
+    const text = String(scene.visual || '').trim();
+    const pronoun = /^(?:(?:and then|then|next|after that|फिर|इसके बाद)\s+)?(?:it|he|she|they|वह|वे|उसने)(?![\p{L}\p{N}])/iu.test(text);
+    const actorKinds = ['person','robot','cat','dog','rabbit','bird','fish','dragon','car','train','bicycle','boat','rocket'];
+    if (pronoun && previous && !plan.entities.some(e => actorKinds.includes(e.kind))) {
+      const actor = previous.entities.find(e => actorKinds.includes(e.kind));
+      if (actor) {
+        plan.entities.forEach(e => {
+          if (e.heldBy !== undefined) e.heldBy++;
+          if (e.onTable !== undefined) e.onTable++;
+        });
+        const action = actionPatterns.find(([, pattern]) => matches(pattern, text).length)?.[0] || 'still';
+        plan.entities.unshift({ ...actor, index: 0, x: .35, action, speaking: false, heldBy: undefined, onTable: undefined });
+      }
+    }
+    plans.push(plan);
+  });
+  return plans;
+}
