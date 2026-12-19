@@ -47,12 +47,16 @@ h2 { font-size: clamp(1.8rem, 3.5vw, 2.7rem); line-height: 1.2; letter-spacing: 
 .steps strong { color: #d1c4ff; }
 .steps p, .note { color: #bdbbcf; margin: 8px 0 0; }
 .note { max-width: 850px; font-size: .92rem; }
+.faq-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px; }
+.faq-grid article { border: 1px solid #393449; border-radius: 16px; padding: 20px; background: #1a1927; }
+.faq-grid h3 { margin: 0 0 8px; color: #d1c4ff; font-size: 1rem; }
+.faq-grid p { margin: 0; color: #bdbbcf; }
 .footer { padding-block: 22px; color: #aaa6bd; border-top: 1px solid #373344; font-size: .85rem; }
 
 @media (max-width: 760px) {
   .wrap { width: min(100% - 32px, 560px); }
   .hero { grid-template-columns: 1fr; gap: 32px; padding-block: 38px 50px; }
-  .steps { grid-template-columns: 1fr; }
+  .steps, .faq-grid { grid-template-columns: 1fr; }
   .sky { height: 210px; }
 }
 

@@ -4,8 +4,8 @@ Create a short illustrated story film from a prompt. Shape the story, characters
 
 ## Try it
 
-- **Live studio:** [Open Kathaverse](https://kathaverse-studio-a7x3rr.v2.appdeploy.ai/)
-- **Project page:** [View the GitHub Pages site](https://uddheshya.github.io/kathaverse-studio-site/)
+- **Public website:** [Visit Kathaverse Studio](https://uddheshya.github.io/kathaverse-studio-site/)
+- **Open the studio:** [Create a story](https://kathaverse-studio-a7x3rr.v2.appdeploy.ai/)
 
 The free browser renderer creates illustrated 2D scenes with synthetic English or Hindi voices. Rendering can take time, and details may differ from the prompt. The optional Wan video worker needs a separate Linux machine with a compatible CUDA GPU. It is not part of the hosted free setup.
 
@@ -23,7 +23,7 @@ The frontend uses JavaScript, TypeScript, Vite, CSS, Mediabunny and eSpeak NG. T
 
 ## Run and deployment
 
-The project page is plain HTML and CSS. Open `index.html` locally to preview it. GitHub Pages publishes the repository root from the `main` branch.
+The public website is plain HTML and CSS. Open `index.html` locally to preview it. GitHub Pages publishes the repository root from the `main` branch. The landing page includes a canonical URL, social metadata, SoftwareApplication structured data, `robots.txt` and a sitemap. Google controls when a newly updated page is indexed; adding the sitemap makes it discoverable to crawlers but does not guarantee a search result or its timing.
 
 The backend uses AppDeploy's `@appdeploy/sdk` runtime module. The frontend sends same-origin `/__mock` API requests through [`studio-source/src/transport.js`](studio-source/src/transport.js). Use an AppDeploy project to run and deploy the full studio. See [`studio-source/README.md`](studio-source/README.md) for details.
 

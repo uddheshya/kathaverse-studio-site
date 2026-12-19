@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://uddheshya.github.io/kathaverse-studio-site/sitemap.xml
