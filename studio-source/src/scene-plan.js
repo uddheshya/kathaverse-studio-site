@@ -2,6 +2,92 @@
 const beatBreak = /(?:[.!?।;]+\s+|\n+|\s+(?=(?:and then|then|next|finally|after that|फिर|इसके बाद|अंत में)\s))/iu;
 const targetShots = { 15: 3, 30: 4, 60: 5, 120: 6 };
 
+const emotionPatterns = [
+  ['happy', /\b(?:happy|happily|joy|joyful|excited|laugh(?:s|ing)?|smil(?:e|es|ing)|cheerful|prasann|khush|hansi)\b|खुश|खुशी|हँस|हंस|मुस्कुर/iu],
+  ['sad', /\b(?:sad|sadly|grief|grieving|cry(?:ing)?|tears?|lonely|heartbroken|udaas|dukhi|rota|roti)\b|उदास|दुखी|रोता|रोती|आँसू|आंसू/iu],
+  ['angry', /\b(?:angry|anger|furious|annoyed|rage|shout(?:s|ing)?|gussa|naraz)\b|गुस्सा|नाराज़|नाराज|चिल्ला/iu],
+  ['fearful', /\b(?:afraid|scared|fearful|terrified|frightened|nervous|dara|ghabraya)\b|डर|घबराया|घबराई/iu],
+  ['surprised', /\b(?:surprised|astonished|shocked|amazed|wonder|hairan|chaunk)\b|चकित|हैरान|चौंक/iu],
+  ['determined', /\b(?:determined|brave|courage|resolute|focused|sahas|himmat)\b|ठान|दृढ़|बहादुर/iu],
+  ['curious', /\b(?:curious|wondering|wondered|investigates?|explores?|khoj|hairat)\b|जिज्ञासा|सोचता|सोचती/iu],
+  ['calm', /\b(?:calm|peaceful|gentle|soothing|relaxed|shaant|sukoon)\b|शांत|सुकून|धीरे से/iu],
+];
+export function emotionOf(text) {
+  return emotionEvents(String(text || ''))[0]?.emotion || 'neutral';
+}
+function emotionEvents(text) {
+  return emotionPatterns.flatMap(([emotion, pattern]) => {
+    const re = new RegExp(pattern.source, pattern.flags + 'g');
+    return [...text.matchAll(re)].map(match => ({ emotion, index: match.index, end: match.index + match[0].length }));
+  }).sort((a, b) => a.index - b.index);
+}
+function clausesOf(text) {
+  const separator = /[,;.!?।]|\b(?:and then|then|when|while|but|because|after that|before)\b|फिर|लेकिन|जब|क्योंकि|इसके बाद/giu;
+  const clauses = [];
+  let start = 0;
+  for (const match of text.matchAll(separator)) {
+    if (match.index > start) clauses.push({ start, end: match.index, text: text.slice(start, match.index) });
+    start = match.index + match[0].length;
+  }
+  if (start < text.length) clauses.push({ start, end: text.length, text: text.slice(start) });
+  return clauses.length ? clauses : [{ start: 0, end: text.length, text }];
+}
+function emotionTracks(text, entities) {
+  const tracks = new Map(entities.map(entity => [entity, []]));
+  const clauses = clausesOf(text);
+  const actorKinds = new Set(['person','robot','cat','dog','rabbit','bird','fish','dragon']);
+  for (const event of emotionEvents(text)) {
+    const clause = clauses.find(item => event.index >= item.start && event.index <= item.end);
+    if (!clause) continue;
+    let candidates = entities.filter(entity => entity.name && matches(escapePattern(entity.name), clause.text).length);
+    if (!candidates.length) candidates = entities.filter(entity => entity.index >= clause.start && entity.index < clause.end);
+    if (candidates.length > 1) candidates = [candidates.sort((a, b) => {
+      const aAt = matches(escapePattern(a.name || a.text || ''), clause.text)[0]?.index ?? -1;
+      const bAt = matches(escapePattern(b.name || b.text || ''), clause.text)[0]?.index ?? -1;
+      return Math.abs(event.index - clause.start - aAt) - Math.abs(event.index - clause.start - bAt);
+    })[0]];
+    if (!candidates.length && /\b(?:she|he|they|it|her|him|them)\b|वह|उसने|वे|उसे/iu.test(clause.text)) {
+      const people = entities.filter(entity => entity.kind === 'person' && entity.index < clause.start);
+      const earlier = entities.filter(entity => actorKinds.has(entity.kind) && entity.index < clause.start);
+      const femininePronoun = /\b(?:she|her)\b/iu.test(clause.text);
+      candidates = femininePronoun && people.length ? [people.at(-1)] :
+        earlier.length ? [earlier.at(-1)] : entities.filter(entity => actorKinds.has(entity.kind)).slice(0, 1);
+    }
+    if (!candidates.length) {
+      const actors = entities.filter(entity => actorKinds.has(entity.kind));
+      if (actors.length === 1) candidates = actors;
+    }
+    if (candidates[0]) tracks.get(candidates[0])?.push({ at: text.length ? event.index / text.length : 0, emotion: event.emotion });
+  }
+  return tracks;
+}
+
+export function analyzePrompt(prompt, characters = []) {
+  const text = String(prompt || '').trim();
+  const plan = planScene({ visual: text }, characters);
+  const emotions = [...new Set(emotionEvents(text).map(event => event.emotion))];
+  const actions = [...new Set(actionPatterns.filter(([, pattern]) => matches(pattern, text).length).map(([name]) => name))];
+  const subjectsFound = [...new Set(subjects.filter(([, pattern]) => matches(pattern, text).length).map(([name]) => name))];
+  const suggestions = [];
+  if (!subjectsFound.length && !characters.length) suggestions.push('Name the main character and add one visual detail so the generator can keep them recognizable.');
+  if (!actions.length) suggestions.push('Add one visible action, such as walking, turning, reaching, or speaking.');
+  if (!emotions.length) suggestions.push('Describe how the character feels and what their face or body should show.');
+  if (!/(?:before|until|after|because|but|फिर|क्योंकि|लेकिन|तब|uske baad|kyunki)/iu.test(text))
+    suggestions.push('Add a cause or turning point, then say how the scene ends.');
+  return {
+    summary: [
+      plan.entities.length ? 'Characters or subjects: ' + plan.entities.map(entity => entity.name || entity.kind).join(', ') : '',
+      'Setting: ' + plan.environment,
+      actions.length ? 'Actions: ' + actions.join(', ') : '',
+      emotions.length ? 'Emotional cues: ' + emotions.join(', ') : 'Emotional cues: not explicit yet',
+    ].filter(Boolean).join(' · '),
+    suggestions: suggestions.slice(0, 4),
+    emotionalArc: emotions.length ? emotions.join(' → ') : 'Add an emotion cue to guide expression.',
+    polishedPrompt: text,
+    source: 'local',
+  };
+}
+
 export function makePromptStory(brief) {
   const duration = Number(brief.duration);
   const prompt = String(brief.prompt || '').trim();
@@ -150,6 +236,7 @@ export function planScene(scene, characters = [], previousEnvironment = 'land') 
   }
   entities.sort((a, b) => a.index - b.index);
   const selected = entities.slice(0, 8);
+  const emotionTimeline = emotionTracks(text, selected);
   const assignedActions = new Map();
   for (const action of actions.sort((a, b) => a.index - b.index)) {
     const preceding = selected.filter(e => e.index <= action.index && action.index - e.index < 55);
@@ -179,7 +266,9 @@ export function planScene(scene, characters = [], previousEnvironment = 'land') 
       const apparel = entity.kind === 'person' && new RegExp('(' + Object.keys(colorValues).map(escapePattern).join('|') +
         ')\\s+(?:dress|shirt|coat|jacket|sweater|kurta|sari|saree|कुर्ता|कपड़े)', 'iu')
         .exec((entity.description || '') + ' ' + text.slice(Math.max(0, entity.index-30), entity.index+70));
+      const emotions = emotionTimeline.get(entity) || [];
       return { ...entity, action: entityActions[0] || 'still', gesture: entityActions.includes('wave') ? 'wave' : '',
+        emotionTimeline: emotions, emotion: 'neutral',
         positioned: side !== null, x: side ?? (selected.length === 1 ? 0.5 : 0.2 + 0.6 * i / (selected.length - 1)),
         color: entity.color || (apparel ? colorValues[apparel[1].toLowerCase()] : '') || findColor(entity.description || '', 0) ||
           Object.entries(colorValues).find(([name]) => matches(escapePattern(name), entity.description || '').length)?.[1] || '',

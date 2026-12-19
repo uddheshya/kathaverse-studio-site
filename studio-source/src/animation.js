@@ -1,6 +1,6 @@
 import { planStory } from './scene-plan.js';
 import { drawEnvironment, drawEntities, drawWeather } from './scene-art.js';
-import { soundKind, scheduleAmbience } from './scene-sound.js';
+import { soundKind, scheduleAmbience, scheduleMusic } from './scene-sound.js';
 
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const plans = new WeakMap();
@@ -159,6 +159,8 @@ async function renderRealtime(project, canvas, onProgress, signal, preparedLines
     scenes.forEach(scene => { starts.push(cursor); cursor += Number(scene.durationSeconds); });
     const startAudio = audio.currentTime + 0.18;
     if (withAmbience) scheduleAmbience(audio, destination, scenes, starts.map(t => t + startAudio), sources);
+    if (project.music?.preset && project.music.preset !== 'none')
+      scheduleMusic(audio, destination, duration, project.music.preset, project.music.volume, startAudio, sources);
     buffers.forEach(line => {
       const source = audio.createBufferSource();
       source.buffer = line.buffer;
@@ -217,7 +219,8 @@ async function renderEncoded(project, canvas, onProgress, signal, lines, withAmb
   let cursor = 0;
   project.story.scenes.forEach(scene => { starts.push(cursor); cursor += scene.durationSeconds; });
   let renderedAudio;
-  if (lines.length || (withAmbience && project.story.scenes.some(s => soundKind(s.sound)))) {
+  if (lines.length || (withAmbience && project.story.scenes.some(s => soundKind(s.sound))) ||
+      (project.music?.preset && project.music.preset !== 'none')) {
     const rate = 48000;
     const offline = new OfflineAudioContext(1, Math.ceil(duration * rate), rate);
     for (const line of lines) {
@@ -234,6 +237,8 @@ async function renderEncoded(project, canvas, onProgress, signal, lines, withAmb
       source.stop(Math.min(duration, start + line.slot));
     }
     if (withAmbience) scheduleAmbience(offline, offline.destination, project.story.scenes, starts);
+    if (project.music?.preset && project.music.preset !== 'none')
+      scheduleMusic(offline, offline.destination, duration, project.music.preset, project.music.volume);
     renderedAudio = await offline.startRendering();
   }
   const target = new BufferTarget();
@@ -284,7 +289,8 @@ export async function renderAnimation(project, canvas, onProgress, signal, withV
   const lines = withVoice ? await synthesize(project, onProgress, signal) : [];
   const videoSupport = typeof VideoEncoder !== 'undefined' &&
     (await VideoEncoder.isConfigSupported({ codec: 'vp8', width: 960, height: 540 })).supported;
-  const needsAudio = lines.length || (withAmbience && project.story.scenes.some(s => soundKind(s.sound)));
+  const needsAudio = lines.length || (withAmbience && project.story.scenes.some(s => soundKind(s.sound))) ||
+    (project.music?.preset && project.music.preset !== 'none');
   const audioSupport = !needsAudio || (typeof AudioEncoder !== 'undefined' &&
     (await AudioEncoder.isConfigSupported({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 })).supported);
   if (videoSupport && audioSupport)

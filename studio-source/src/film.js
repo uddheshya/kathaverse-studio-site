@@ -28,10 +28,11 @@ async function databaseAction(mode, action) {
   } finally { db.close(); }
 }
 export function fingerprint(project) {
+  project = project || {};
   return JSON.stringify({
     style: project.style, language: project.language,
-    characters: project.characters.map(({ name, description, voice }) => ({ name, description, voice })),
-    story: project.story,
+    characters: (project.characters || []).map(({ name, description, voice }) => ({ name, description, voice })),
+    story: project.story, music: project.music,
   });
 }
 export function getFilm() { return currentFilm; }
@@ -44,13 +45,24 @@ export async function loadFilm() {
     }
   } catch { /* Playback still works for the current session. */ }
 }
-export async function saveFilm(blob, project, source) {
+export async function saveFilm(blob, project, source, { preserveCurrent = false } = {}) {
+  project = project || { style: 'cinematic', language: 'English', characters: [], story: { title: 'Kathaverse film', scenes: [] } };
+  const originalId = preserveCurrent && currentFilm?.blob ? 'source-' + Date.now() : '';
+  const savedProject = project ? {
+    ...project,
+    characters: (project.characters || []).map(({ referenceImage, ...character }) => character),
+  } : null;
   currentFilm = {
     id: 'latest', blob, title: project.story.title || 'Kathaverse film',
-    fingerprint: fingerprint(project), source, link: '',
+    fingerprint: fingerprint({ ...project, characters: project.characters || [], music: project.music }), source, link: '',
+    project: savedProject,
+    ...(originalId ? { originalId } : {}),
   };
   try {
-    await databaseAction('readwrite', store => store.put(currentFilm));
+    await databaseAction('readwrite', store => {
+      if (originalId) store.put({ ...currentFilm, id: originalId, originalId: undefined });
+      return store.put(currentFilm);
+    });
   } catch {
     currentFilm.sessionOnly = true;
   }
@@ -158,7 +170,9 @@ export function mountPlayer(container, film) {
     '<div class="film-player"><div class="mini-label">Film player</div><h3>' + esc(film.title) + '</h3>' +
     '<video controls playsinline preload="metadata" aria-label="Generated film"></video>' +
     '<p class="field-hint">' + esc(film.source) + (film.sessionOnly ? ' · Saved for this session only' : ' · Saved on this device') + '</p>' +
-    '<div class="film-actions"><button class="primary" data-film="download">Download</button>' +
+    '<div class="film-actions"><button class="secondary" data-film="edit">Edit film</button>' +
+    (film.originalId ? '<button class="subtle" data-film="restore">Restore original</button>' : '') +
+    '<button class="primary" data-film="download">Download</button>' +
     '<button class="secondary" data-film="share">Share</button>' +
     '<button class="secondary" data-film="copy">Copy link</button></div>' +
     '<p class="field-hint">Creating a share link uploads this video. Anyone with the link can watch and download it.</p>' +
@@ -197,6 +211,20 @@ export function mountPlayer(container, film) {
     if (!button) return;
     const action = button.dataset.film;
     try {
+      if (action === 'edit') {
+        window.dispatchEvent(new CustomEvent('katha-film-edit', { detail: film }));
+        return;
+      }
+      if (action === 'restore' && film.originalId) {
+        const original = await databaseAction('readonly', store => store.get(film.originalId));
+        if (!original?.blob) throw new Error('The original cut is no longer available on this device.');
+        original.id = 'latest';
+        delete original.originalId;
+        await databaseAction('readwrite', store => store.put(original));
+        currentFilm = original;
+        window.dispatchEvent(new Event('katha-film-changed'));
+        return;
+      }
       if (action === 'download') return download(film);
       if (action === 'revoke') { root.querySelector('.revoke-confirm').hidden = false; return; }
       if (action === 'cancel-revoke') { root.querySelector('.revoke-confirm').hidden = true; return; }

@@ -2,6 +2,7 @@ import { renderAnimation, recordingType } from './animation.js';
 import { getFilm, loadFilm, saveFilm, fingerprint, mountPlayer, releasePlayer } from './film.js';
 import { request } from './transport.js';
 import { openStoryboard } from './preview.js';
+import { openFilmEditor } from './film-editor.js';
 import { localize } from './language.js';
 
 export function createProduction({ getState, getConfig, cast, esc, safeLink, icon, clipCount, save }) {
@@ -9,7 +10,8 @@ export function createProduction({ getState, getConfig, cast, esc, safeLink, ico
   let mountedContainer = null, mountedFilm = null;
   function project() {
     const state = getState();
-    return { style: state.style, language: state.language, characters: cast(), story: state.story };
+    return { style: state.style, language: state.language, characters: cast(), story: state.story,
+      music: { preset: state.musicPreset || 'none', volume: Number(state.musicVolume ?? 0.2) } };
   }
   function render() {
     const panel = document.querySelector('#video-panel');
@@ -37,6 +39,13 @@ export function createProduction({ getState, getConfig, cast, esc, safeLink, ico
         ? '<p class="field-hint">Free mode draws supported subjects and actions as 2D animation on this device. Complex details and reference photos may differ. Voices are synthetic.</p>' +
           '<label class="check-line"><input type="checkbox" id="include-voice" checked> Include Hindi or English dialogue voices</label>' +
           '<label class="check-line"><input type="checkbox" id="include-ambience" checked> Include scene ambience when available</label>' +
+          '<div class="form-panel music-panel"><label class="field-label" for="music-preset">Background score · original generated music</label>' +
+          '<select id="music-preset" data-music="musicPreset">' +
+          [['none','No background score'],['cinematic','Cinematic'],['hopeful','Hopeful'],['tender','Tender'],['mystery','Mysterious'],['dream','Dreamy']].map(([value,label]) =>
+            '<option value="' + value + '" ' + ((state.musicPreset || 'cinematic') === value ? 'selected' : '') + '>' + label + '</option>').join('') +
+          '</select><label class="field-label music-volume" for="music-volume">Music level <span id="music-volume-label">' +
+          Math.round(Number(state.musicVolume ?? 0.2) * 100) + '%</span></label><input id="music-volume" type="range" min="0" max="0.45" step="0.01" value="' +
+          Number(state.musicVolume ?? 0.2) + '" data-music="musicVolume"><p class="field-hint">A soft instrumental bed is synthesized in your browser and mixed with dialogue and scene ambience.</p></div>' +
           '<button type="button" class="secondary render-button" data-production="preview">Preview storyboard</button>' +
           '<button type="button" class="primary render-button" data-production="render" ' +
           (locked || !recordingType() ? 'disabled' : '') + '>' + icon('spark') + ' Generate free video</button>' +
@@ -92,6 +101,16 @@ export function createProduction({ getState, getConfig, cast, esc, safeLink, ico
     if (output) localize(output);
   }
   document.addEventListener('change', event => {
+    if (event.target.matches('[data-music]')) {
+      const key = event.target.dataset.music;
+      getState()[key] = key === 'musicVolume' ? Number(event.target.value) : event.target.value;
+      save();
+      if (key === 'musicVolume') {
+        const label = document.querySelector('#music-volume-label');
+        if (label) label.textContent = Math.round(getState().musicVolume * 100) + '%';
+      }
+      return;
+    }
     if (!event.target.matches('[data-render-mode]')) return;
     getState().renderMode = event.target.value;
     save();
@@ -145,6 +164,7 @@ export function createProduction({ getState, getConfig, cast, esc, safeLink, ico
     }
   });
   window.addEventListener('katha-film-changed', render);
+  window.addEventListener('katha-film-edit', event => openFilmEditor(event.detail));
   loadFilm();
   return { render, cancel: () => local?.controller.abort() };
 }

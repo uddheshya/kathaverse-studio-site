@@ -2,7 +2,7 @@ import { request } from './transport.js';
 import { createProduction } from './production.js';
 import { saveFilm, openSharedFilm } from './film.js';
 import { combineFilm } from './combine.js';
-import { makePromptStory } from './scene-plan.js';
+import { analyzePrompt, makePromptStory } from './scene-plan.js';
 import { localize, setUILanguage, uiText } from './language.js';
 
 const styles = [
@@ -76,6 +76,8 @@ const initial = () => ({
   language: '',
   duration: 0,
   prompt: '',
+  originalPrompt: '',
+  promptReview: null,
   planningMode: 'prompt',
   research: true,
   researchMode: 'wiki',
@@ -86,6 +88,8 @@ const initial = () => ({
   result: null,
   videoJob: null,
   renderMode: 'free',
+  musicPreset: 'cinematic',
+  musicVolume: 0.2,
 });
 let state = initial();
 try {
@@ -120,6 +124,7 @@ let config = {
 };
 let pollTimer;
 let revisionIndex = -1;
+let promptReviewBusy = false;
 let errorText = '';
 const stage = document.querySelector('#stage');
 const footer = document.querySelector('#stage-footer');
@@ -298,6 +303,52 @@ function renderStage() {
     renderEditorTimeline() + '</div>';
   renderVideoPanel();
 }
+function renderPromptReview() {
+  const review = state.promptReview;
+  if (!review || review.input !== state.prompt.trim()) return '';
+  return '<div class="prompt-readout"><div><span class="mini-label">' + esc(review.source || 'Local analysis') +
+    '</span><p>' + esc(review.summary || '') + '</p></div>' +
+    '<div><strong>Emotion & expression</strong><p>' + esc(review.emotionalArc || '') + '</p></div>' +
+    (review.suggestions?.length ? '<div><strong>Suggestions · you decide</strong><ul>' + review.suggestions.map(item => '<li>' + esc(item) + '</li>').join('') + '</ul></div>' : '') +
+    '<label class="field-label" for="review-prompt">Optional polished prompt</label>' +
+    '<textarea id="review-prompt" rows="5" maxlength="4000">' + esc(review.polishedPrompt || state.prompt) + '</textarea>' +
+    '<p class="field-hint">Your original stays in the prompt box above. Edit this version, then choose whether to apply it.</p>' +
+    (review.notice ? '<p class="field-hint" role="status">' + esc(review.notice) + '</p>' : '') +
+    '<div class="film-actions"><button class="primary" type="button" data-action="apply-prompt-polish">Apply this version</button>' +
+    '<button class="subtle" type="button" data-action="dismiss-prompt-review">Keep original</button></div></div>';
+}
+async function reviewPrompt() {
+  const prompt = state.prompt.trim();
+  if (!prompt || promptReviewBusy) return;
+  promptReviewBusy = true;
+  state.promptReview = { ...analyzePrompt(prompt, textCast()), input: prompt };
+  save();
+  renderStage();
+  if (!config.aiConfigured) {
+    promptReviewBusy = false;
+    renderStage();
+    return;
+  }
+  try {
+    const response = await request('/api/prompt-review', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, style: state.style, language: state.language, duration: state.duration,
+        characters: textCast().filter(character => character.name.trim()), uiLanguage: state.uiLanguage }),
+      signal: AbortSignal.timeout(22000),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.polishedPrompt) throw new Error(data.error || 'AI review is unavailable.');
+    if (state.prompt.trim() === prompt) state.promptReview = { ...data, input: prompt };
+  } catch {
+    if (state.prompt.trim() === prompt && state.promptReview) {
+      state.promptReview.notice = 'AI review is unavailable right now. This local read is based on words in your prompt.';
+    }
+  } finally {
+    promptReviewBusy = false;
+    save();
+    if (state.step === 3) renderStage();
+  }
+}
 function renderEditorTimeline() {
   if (state.story?.scenes?.length) {
     return '<div class="editor-timeline"><div class="editor-timeline-heading"><span>' +
@@ -380,7 +431,13 @@ function renderStepContent() {
         '<div class="form-panel"><label class="field-label" for="prompt">Story prompt</label><textarea id="prompt" data-field="prompt" maxlength="4000" rows="6" placeholder="A young inventor finds a broken robot in a floating city. Together they try to restore its lights…">' +
         esc(state.prompt) +
         '</textarea>' +
-        '<div class="inline-row"><span class="field-hint">You can write in Hindi or English.</span><button class="subtle" type="button" data-action="example">Use example</button></div></div>' +
+        '<div class="inline-row"><span class="field-hint">You can write in Hindi or English.</span><button class="subtle" type="button" data-action="example">Use example</button>' +
+        (state.originalPrompt && state.originalPrompt !== state.prompt ? '<button class="subtle" type="button" data-action="restore-original-prompt">Restore original prompt</button>' : '') + '</div></div>' +
+        '<div class="form-panel director-panel"><div class="card-heading"><span class="avatar">✦</span><div><h3>Director’s read</h3><p class="field-hint">Understand the story, mood and motion before building scenes.</p></div></div>' +
+        '<button class="secondary" type="button" data-action="analyze-prompt" ' +
+        (!state.prompt.trim() || promptReviewBusy ? 'disabled' : '') + '>' +
+        (promptReviewBusy ? '<span class="spinner"></span> Reading your idea…' : 'Analyze & suggest improvements') + '</button>' +
+        renderPromptReview() + '</div>' +
         '<div class="form-panel"><label class="field-label" for="planning-mode">Scene planning</label>' +
         '<select id="planning-mode" data-field="planningMode"><option value="prompt" ' +
         (state.planningMode !== 'ai' ? 'selected' : '') + '>Follow my prompt · free, local</option>' +
@@ -756,6 +813,7 @@ async function beginVideo() {
       language: state.language,
       characters: cast(),
       story: state.story,
+      music: { preset: state.musicPreset || 'none', volume: Number(state.musicVolume ?? 0.2) },
     }),
   };
   state.videoJob = job;
@@ -1089,6 +1147,7 @@ document.addEventListener('click', event => {
     if (section === 0) state.style = value;
     if (section === 1) state.language = value;
     if (section === 2) state.duration = Number(value);
+    state.promptReview = null;
     invalidate();
     save();
     render();
@@ -1096,6 +1155,7 @@ document.addEventListener('click', event => {
   }
   if (button.dataset.count !== undefined) {
     state.count = Number(button.dataset.count);
+    state.promptReview = null;
     ensureCharacters();
     invalidate();
     save();
@@ -1134,10 +1194,42 @@ document.addEventListener('click', event => {
     case 'example':
       state.prompt =
         'A young inventor finds a broken robot in a floating city. Together they try to restore the city’s lights before sunrise.';
+      state.originalPrompt = '';
+      state.promptReview = null;
       invalidate();
       save();
       render();
       document.querySelector('#prompt')?.focus();
+      break;
+    case 'analyze-prompt':
+      reviewPrompt();
+      break;
+    case 'apply-prompt-polish': {
+      const polished = document.querySelector('#review-prompt')?.value.trim();
+      if (!polished) return;
+      state.originalPrompt = state.prompt;
+      state.prompt = polished;
+      state.promptReview = null;
+      invalidate();
+      save();
+      renderStage();
+      renderFooter();
+      document.querySelector('#prompt')?.focus();
+      break;
+    }
+    case 'restore-original-prompt':
+      state.prompt = state.originalPrompt;
+      state.promptReview = null;
+      invalidate();
+      save();
+      renderStage();
+      renderFooter();
+      document.querySelector('#prompt')?.focus();
+      break;
+    case 'dismiss-prompt-review':
+      state.promptReview = null;
+      save();
+      renderStage();
       break;
     case 'export':
       exportPlan();
@@ -1184,6 +1276,7 @@ document.addEventListener('input', event => {
   const el = event.target;
   if (el.dataset.field === 'prompt') {
     state.prompt = el.value;
+    state.promptReview = null;
     invalidate();
   } else if (el.dataset.field === 'research') {
     state.research = el.checked;
@@ -1206,6 +1299,7 @@ document.addEventListener('input', event => {
       ['name', 'description', 'voice', 'dialogue'].includes(el.dataset.key)
     ) {
       c[el.dataset.key] = el.value;
+      state.promptReview = null;
       invalidate();
     }
   } else if (el.dataset.edit && state.story) {

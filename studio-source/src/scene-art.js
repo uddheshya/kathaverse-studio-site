@@ -122,31 +122,51 @@ export function drawEnvironment(c, plan, style, time, seed) {
     }
   }
 }
-function human(c, e, t, i, color, style) {
+function human(c, e, t, i, color, style, progress = 0.5) {
   const skin = skins[i%skins.length], hair = /blond|golden hair/iu.test(e.description || '') ? '#bc8a4c' :
     /white hair|grey hair|gray hair/iu.test(e.description || '') ? '#b8bbc3' : hairs[i%hairs.length], action = e.action;
-  const moving = ['walk','run','drive'].includes(action), stride = moving ? Math.sin(t*(action==='run'?12:7))*15 : Math.sin(t*2+i)*2;
+  const moving = ['walk','run','drive'].includes(action), gait = action === 'run' ? 12 : 7;
+  const stride = moving ? Math.sin(t*gait)*15 : Math.sin(t*2+i)*2;
+  const settle = moving ? Math.sin(t*gait*2)*2.5 : Math.sin(t*2+i)*1.2;
   const sit = action === 'sit';
   ellipse(c, 0, 0, 33, 7, '#17213955');
   const hip = sit ? -54 : -70;
-  stroke(c, [[-12,hip],[-15+stride,-36],[-18-stride*.3,-5]], '#344461', 13);
-  stroke(c, [[12,hip],[15-stride,-36],[19+stride*.3,-5]], '#26344f', 13);
+  stroke(c, [[-12,hip+settle],[-15+stride,-36+settle],[-18-stride*.3,-5]], '#344461', 13);
+  stroke(c, [[12,hip+settle],[15-stride,-36+settle],[19+stride*.3,-5]], '#26344f', 13);
   ellipse(c, -21-stride*.3, -4, 13, 6, '#282b40'); ellipse(c, 22+stride*.3, -4, 13, 6, '#282b40');
   const lift = action === 'wave' || e.gesture === 'wave' ? 32+Math.sin(t*8)*7 : 0;
   stroke(c, [[-22,-116],[-33,-94-lift],[-37+stride*.3,-74-lift]], color, 12);
   stroke(c, [[22,-116],[33,-94],[36-stride*.3,-73]], color, 12);
   ellipse(c, -37+stride*.3, -72-lift, 7, 8, skin); ellipse(c, 36-stride*.3, -71, 7, 8, skin);
-  rect(c, -24, -125, 48, 61, shade(c, color, -24, -125, 48, 61), 13);
+  rect(c, -24, -125+settle, 48, 61, shade(c, color, -24, -125+settle, 48, 61), 13);
   polygon(c, [[-9,-123],[0,-109],[9,-123]], '#f2d8b8'); rect(c, -7, -138, 14, 16, skin, 4);
   ellipse(c, 0, -151, 25, 29, hair); ellipse(c, 0, -148, 21, 24, shade(c, skin, -20, -170, 40, 44));
   polygon(c, [[-23,-150],[-23,-168],[-9,-179],[9,-179],[23,-168],[17,-162],[6,-170],[-8,-161]], hair);
   const blink = Math.sin(t*.85+i*1.3) > .995;
+  const emotion = e.emotion || 'neutral';
+  const eyeHeight = emotion === 'surprised' || emotion === 'fearful' ? 4.6 : blink ? .7 : style === 'anime' ? 4.3 : 3.1;
   for (const x of [-8, 8]) {
-    ellipse(c, x, -149, style === 'anime' ? 5.1 : 4.1, blink ? .7 : style === 'anime' ? 4.3 : 3.1, '#fff0df');
-    if (!blink) ellipse(c, x+.8, -149, 1.9, style === 'anime' ? 3.4 : 2.5, '#35293b');
+    ellipse(c, x, -149, style === 'anime' ? 5.1 : 4.1, eyeHeight, '#fff0df');
+    if (!blink) ellipse(c, x+.8, -149, 1.9, emotion === 'surprised' ? 3.8 : style === 'anime' ? 3.4 : 2.5, '#35293b');
   }
   stroke(c, [[0,-148],[-2,-143],[1,-142]], '#a26950', 1.3);
-  ellipse(c, 0, -137, 5, e.speaking || action === 'talk' ? 1+Math.abs(Math.sin(t*12))*2.7 : 1.2, '#773f43');
+  const browColor = '#443239';
+  if (emotion === 'angry') {
+    stroke(c, [[-13,-158],[-7,-155]], browColor, 2.8); stroke(c, [[7,-155],[13,-158]], browColor, 2.8);
+  } else if (emotion === 'sad' || emotion === 'fearful') {
+    stroke(c, [[-13,-157],[-7,-160]], browColor, 2.5); stroke(c, [[7,-160],[13,-157]], browColor, 2.5);
+  } else if (emotion === 'surprised') {
+    stroke(c, [[-13,-162],[-7,-163]], browColor, 2.3); stroke(c, [[7,-163],[13,-162]], browColor, 2.3);
+  } else {
+    stroke(c, [[-13,-156],[-7,-157]], browColor, 2); stroke(c, [[7,-157],[13,-156]], browColor, 2);
+  }
+  const talking = e.speaking || action === 'talk';
+  if (talking) ellipse(c, 0, -137, 5, 1+Math.abs(Math.sin(t*12))*2.7, '#773f43');
+  else if (emotion === 'happy') stroke(c, [[-5,-138],[0,-135],[5,-138]], '#773f43', 2.1);
+  else if (emotion === 'sad' || emotion === 'fearful') stroke(c, [[-5,-135],[0,-138],[5,-135]], '#773f43', 2.1);
+  else if (emotion === 'surprised') ellipse(c, 0, -137, 3.1, 4, '#773f43');
+  else if (emotion === 'angry') stroke(c, [[-4,-136],[0,-135],[4,-136]], '#773f43', 2.2);
+  else stroke(c, [[-3,-136],[0,-136],[3,-136]], '#773f43', 1.6);
 }
 function robot(c, e, t, color) {
   const step = ['walk','run'].includes(e.action) ? Math.sin(t*8)*10 : 0;
@@ -164,8 +184,11 @@ function robot(c, e, t, color) {
   stroke(c, [[0,-160],[0,-173]], '#8699a8', 4); ellipse(c,0,-175,5,5,'#70e1d4');
   rect(c, -36, -157, 72, 47, shade(c,color,-36,-157,72,47), 15);
   rect(c, -29, -149, 58, 30, '#25354d', 10);
-  for (const x of [-13,13]) ellipse(c,x,-135,8,10,gradient(c,x-8,-145,x+8,-125,['#e1ffff','#56d5d6','#3984b5']));
+  for (const x of [-13,13]) ellipse(c,x,-135,8,e.emotion === 'surprised' || e.emotion === 'fearful' ? 11 : 10,gradient(c,x-8,-146,x+8,-124,['#e1ffff','#56d5d6','#3984b5']));
   if (e.speaking) stroke(c, [[-5,-123],[0,-121],[5,-123]], '#87f2db', 2);
+  else if (e.emotion === 'happy') stroke(c, [[-6,-123],[0,-120],[6,-123]], '#87f2db', 2);
+  else if (e.emotion === 'sad') stroke(c, [[-6,-120],[0,-123],[6,-120]], '#87f2db', 2);
+  else if (e.emotion === 'surprised') ellipse(c,0,-121,3,4,'#87f2db');
 }
 function animal(c, e, t, color) {
   const kind = e.kind, walk = ['walk','run','jump'].includes(e.action), s = walk ? Math.sin(t*8)*8 : 0;
@@ -192,7 +215,9 @@ function animal(c, e, t, color) {
     ellipse(c,15,-84,2.5,15,'#e6a5a3'); ellipse(c,29,-86,2.5,15,'#e6a5a3');
   } else { ellipse(c,8,-55,8,17,color); }
   if (dragon) polygon(c, [[-23,-44],[-17,-60],[-8,-46],[0,-61],[9,-43]], '#e1b856');
-  ellipse(c,31,-59,3.2,4,'#26283a'); ellipse(c,41,-50,4,3,'#633e3d');
+  ellipse(c,31,-59,3.2,e.emotion === 'surprised' || e.emotion === 'fearful' ? 5 : 4,'#26283a'); ellipse(c,41,-50,4,3,'#633e3d');
+  if (e.emotion === 'happy') stroke(c, [[36,-46],[40,-44],[44,-46]], '#5f3c40', 1.8);
+  else if (e.emotion === 'sad') stroke(c, [[36,-44],[40,-47],[44,-44]], '#5f3c40', 1.8);
   if (cat) { stroke(c, [[34,-48],[48,-45]], '#e4d2b9', 1); stroke(c, [[34,-46],[47,-41]], '#e4d2b9', 1); }
 }
 function object(c, e, t, color) {
@@ -249,11 +274,16 @@ export function drawEntities(c, plan, time, progress, style) {
   const list = plan.entities;
   const positions = list.map((e, i) => {
     const moving = ['walk','run','fly','swim','drive','jump'].includes(e.action) || (e.action === 'spin' && e.kind === 'ball');
-    const travel = moving ? (progress-.5) * (e.action === 'run' ? .32 : .22) * plan.direction : 0;
+    const eased = progress * progress * (3 - 2 * progress);
+    const travel = moving ? (eased-.5) * (e.action === 'run' ? .32 : .22) * plan.direction : 0;
     const x = clamp(e.x + travel, .09, .91)*W;
     const flying = ['bird','rocket','dragon'].includes(e.kind) && ['fly','float','jump'].includes(e.action);
     let y = flying ? 260 + Math.sin(time*2+i)*15 : plan.environment === 'water' ? 397 : 434;
-    if (e.action === 'jump') y -= Math.abs(Math.sin(time*5))*32;
+    if (e.action === 'jump') {
+      // One parabolic flight with a clear takeoff and landing, instead of an endless bounce.
+      const u = clamp((progress - 0.12) / 0.68, 0, 1);
+      y -= 4 * 68 * u * (1 - u);
+    }
     if (e.action === 'spin' && e.kind === 'ball') y -= Math.abs(Math.sin(time*3))*10;
     const scale = (list.length > 5 ? .68 : list.length > 3 ? .8 : 1) *
       (list.length === 1 && ['book','cup','laptop','flower','ball'].includes(e.kind) ? 2 : 1);
@@ -261,6 +291,8 @@ export function drawEntities(c, plan, time, progress, style) {
   });
   list.forEach((e, i) => {
     let { x, y, scale } = positions[i];
+    const timedEmotion = e.emotionTimeline?.filter(item => progress >= item.at).at(-1)?.emotion;
+    if (timedEmotion) e = { ...e, emotion: timedEmotion };
     if (e.heldBy !== undefined && positions[e.heldBy]) {
       const holder = positions[e.heldBy];
       x = holder.x + 34 * holder.scale; y = holder.y - 69 * holder.scale; scale = holder.scale * .67;
@@ -274,7 +306,7 @@ export function drawEntities(c, plan, time, progress, style) {
     if (e.action === 'spin' && ['ball','rocket','book','cup'].includes(e.kind)) {
       c.translate(0,-22); c.rotate(time*3); c.translate(0,22);
     }
-    if (e.kind === 'person') human(c, {...e,speaking}, time, e.castIndex ?? i, color, style);
+    if (e.kind === 'person') human(c, {...e,speaking}, time, e.castIndex ?? i, color, style, progress);
     else if (e.kind === 'robot') robot(c, {...e,speaking}, time, color);
     else if (['cat','dog','rabbit','bird','fish','dragon'].includes(e.kind)) animal(c,e,time,color);
     else object(c,e,time,color);
