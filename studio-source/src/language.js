@@ -115,6 +115,7 @@ const hindi = new Map(Object.entries({
   'Create link & copy': 'लिंक बनाएं और कॉपी करें',
   'Create link, then share': 'शेयर लिंक बनाएं',
   'Link ready. Tap Share again to choose an app.': 'लिंक तैयार है। ऐप चुनने के लिए फिर से शेयर दबाएं।',
+  'Creating a share link uploads this video. Anyone with the link can watch and download it.': 'शेयर लिंक बनाने पर वीडियो अपलोड होगा। लिंक वाला कोई भी व्यक्ति इसे देख और डाउनलोड कर सकेगा।',
   'Share link copied.': 'शेयर लिंक कॉपी हो गया।',
   'Tap the link, then copy it.': 'लिंक पर टैप करके कॉपी करें।',
   'Publish this video to the studio? Anyone with the link can watch and download it.': 'वीडियो शेयर करने पर लिंक वाला कोई भी व्यक्ति इसे देख और डाउनलोड कर सकेगा। आगे बढ़ें?',

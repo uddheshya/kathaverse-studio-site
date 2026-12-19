@@ -161,9 +161,7 @@ export function mountPlayer(container, film) {
     '<div class="film-actions"><button class="primary" data-film="download">Download</button>' +
     '<button class="secondary" data-film="share">Share</button>' +
     '<button class="secondary" data-film="copy">Copy link</button></div>' +
-    '<div class="publish-confirm" hidden><p>Publish this video to the studio? Anyone with the link can watch and download it.</p>' +
-    '<div class="film-actions"><button class="primary" data-film="publish">Create share link</button>' +
-    '<button class="secondary" data-film="cancel">Cancel</button></div></div>' +
+    '<p class="field-hint">Creating a share link uploads this video. Anyone with the link can watch and download it.</p>' +
     (film.revokeToken ? '<button class="subtle render-button" data-film="revoke">Revoke share link</button>' +
       '<div class="publish-confirm revoke-confirm" hidden><p>Disable this public link?</p><div class="film-actions">' +
       '<button class="secondary" data-film="confirm-revoke">Confirm revoke</button>' +
@@ -175,7 +173,6 @@ export function mountPlayer(container, film) {
   const root = container.querySelector('.film-player');
   root.querySelector('video').src = playerUrl;
   const notice = root.querySelector('.film-message');
-  const confirm = root.querySelector('.publish-confirm');
   const links = root.querySelector('.share-links');
   const shareUrlBox = root.querySelector('.share-url');
   const shareUrlField = root.querySelector('#film-share-url');
@@ -195,14 +192,12 @@ export function mountPlayer(container, film) {
     return target.querySelector('.film-player');
   };
   showLinks();
-  let intent = 'share';
   root.addEventListener('click', async event => {
     const button = event.target.closest('[data-film]');
     if (!button) return;
     const action = button.dataset.film;
     try {
       if (action === 'download') return download(film);
-      if (action === 'cancel') { confirm.hidden = true; return; }
       if (action === 'revoke') { root.querySelector('.revoke-confirm').hidden = false; return; }
       if (action === 'cancel-revoke') { root.querySelector('.revoke-confirm').hidden = true; return; }
       if (action === 'confirm-revoke') {
@@ -218,85 +213,56 @@ export function mountPlayer(container, film) {
         return;
       }
       if (action === 'share' || action === 'copy') {
-        intent = action;
+        root.querySelectorAll('[data-film="share"], [data-film="copy"]').forEach(item => { item.disabled = true; });
         if (!film.link) {
-          confirm.querySelector('p').textContent = uiText(
-            'To make a share link, the video will be uploaded. Anyone with the link can watch and download it.',
-            'शेयर लिंक बनाने के लिए वीडियो अपलोड होगा। लिंक वाला कोई भी व्यक्ति इसे देख और डाउनलोड कर सकेगा।'
-          );
-          confirm.querySelector('[data-film="publish"]').textContent = uiText(
-            action === 'copy' ? 'Create link & copy' : 'Create link, then share',
-            action === 'copy' ? 'लिंक बनाकर कॉपी करें' : 'लिंक बनाकर शेयर करें'
-          );
-          confirm.hidden = false;
-          localize(confirm);
-          return;
+          await publish(film, (uploaded, total) => {
+            notice.textContent = uiText('Uploading ' + uploaded + ' / ' + total, 'अपलोड हो रहा है ' + uploaded + ' / ' + total);
+          });
+          showLinks();
         }
-        if (action === 'share' && navigator.share) {
-          try {
-            await navigator.share({ title: film.title, url: film.link });
-            notice.textContent = uiText('Share sheet opened.', 'शेयर विकल्प खुल गए।');
-          } catch (e) {
-            if (e.name === 'AbortError') {
-              notice.textContent = uiText('Share cancelled.', 'शेयर रद्द किया।');
-            } else {
-              const copied = await copy(film.link);
-              notice.textContent = uiText(copied ? 'Share link copied.' : 'Tap the link, then copy it.', copied ? 'शेयर लिंक कॉपी हो गया।' : 'लिंक पर टैप करके कॉपी करें।');
-              if (!copied) { shareUrlBox.hidden = false; shareUrlField.focus(); shareUrlField.select(); }
-            }
-          }
-        } else {
+        if (action === 'copy') {
           const copied = await copy(film.link);
-          notice.textContent = uiText(copied ? 'Share link copied.' : 'Tap the link, then copy it.', copied ? 'शेयर लिंक कॉपी हो गया।' : 'लिंक पर टैप करके कॉपी करें।');
-          if (!copied) { shareUrlBox.hidden = false; shareUrlField.focus(); shareUrlField.select(); }
-        }
-        return;
-      }
-      if (action === 'publish') {
-        button.disabled = true;
-        confirm.hidden = true;
-        await publish(film, (uploaded, total) => {
-          notice.textContent = uiText('Uploading ' + uploaded + ' / ' + total, 'अपलोड हो रहा है ' + uploaded + ' / ' + total);
-        });
-        showLinks();
-        if (intent === 'copy') {
-          const copied = await copy(film.link);
-          const player = refreshPlayer(uiText(copied ? 'Share link copied.' : 'Link ready. Tap the field to copy it.', copied ? 'शेयर लिंक कॉपी हो गया।' : 'लिंक तैयार है। कॉपी करने के लिए फ़ील्ड पर टैप करें।'));
-          if (!copied && player) {
-            const field = player.querySelector('#film-share-url');
+          const message = uiText(copied ? 'Share link copied.' : 'Link ready. Tap the field to copy it.', copied ? 'शेयर लिंक कॉपी हो गया।' : 'लिंक तैयार है। कॉपी करने के लिए फ़ील्ड पर टैप करें।');
+          const player = refreshPlayer(message);
+          if (!copied) {
+            const field = player?.querySelector('#film-share-url');
             field?.focus();
             field?.select();
           }
-        } else {
-          let message;
-          if (navigator.share) {
-            try {
-              await navigator.share({ title: film.title, url: film.link });
-              message = uiText('Share sheet opened.', 'शेयर विकल्प खुल गए।');
-            } catch (shareError) {
-              if (shareError?.name === 'AbortError') {
-                message = uiText('Share cancelled. The link is ready below.', 'शेयर रद्द हुआ। लिंक नीचे तैयार है।');
-              } else {
-                const copied = await copy(film.link);
-                message = uiText(copied ? 'Share link copied.' : 'Link ready. Tap the field to copy it.', copied ? 'शेयर लिंक कॉपी हो गया।' : 'लिंक तैयार है। कॉपी करने के लिए फ़ील्ड पर टैप करें।');
+        } else if (navigator.share) {
+          try {
+            await navigator.share({ title: film.title, url: film.link });
+            refreshPlayer(uiText('Share sheet opened.', 'शेयर विकल्प खुल गए।'));
+          } catch (e) {
+            if (e.name === 'AbortError') {
+              refreshPlayer(uiText('Share cancelled. The link is ready below.', 'शेयर रद्द हुआ। लिंक नीचे तैयार है।'));
+            } else {
+              const copied = await copy(film.link);
+              const player = refreshPlayer(uiText(copied ? 'Share link copied.' : 'Link ready. Tap the field to copy it.', copied ? 'शेयर लिंक कॉपी हो गया।' : 'लिंक तैयार है। कॉपी करने के लिए फ़ील्ड पर टैप करें।'));
+              if (!copied) {
+                const field = player?.querySelector('#film-share-url');
+                field?.focus();
+                field?.select();
               }
             }
-          } else {
-            const copied = await copy(film.link);
-            message = uiText(copied ? 'Share link copied.' : 'Link ready. Tap the field to copy it.', copied ? 'शेयर लिंक कॉपी हो गया।' : 'लिंक तैयार है। कॉपी करने के लिए फ़ील्ड पर टैप करें।');
           }
-          const player = refreshPlayer(message);
-          if (message.includes('Tap the field') || message.includes('फ़ील्ड पर टैप')) {
+        } else {
+          const copied = await copy(film.link);
+          const player = refreshPlayer(uiText(copied ? 'Share link copied.' : 'Link ready. Tap the field to copy it.', copied ? 'शेयर लिंक कॉपी हो गया।' : 'लिंक तैयार है। कॉपी करने के लिए फ़ील्ड पर टैप करें।'));
+          if (!copied) {
             const field = player?.querySelector('#film-share-url');
             field?.focus();
             field?.select();
           }
         }
+        return;
       }
     } catch (error) {
       notice.textContent = error.message || 'Could not share this film.';
-      if (action === 'publish') confirm.hidden = false;
-    } finally { button.disabled = false; }
+    } finally {
+      button.disabled = false;
+      root.querySelectorAll('[data-film="share"], [data-film="copy"]').forEach(item => { item.disabled = false; });
+    }
   });
   localize(root);
 }
