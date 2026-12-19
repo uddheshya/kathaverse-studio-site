@@ -3,7 +3,7 @@ const palettes = {
   stylized: ['#78bde3', '#ffd4a2', '#647da4', '#447b69'],
   cinematic: ['#345477', '#efb794', '#394f68', '#375d60'],
   fairytale: ['#997fd0', '#ffd0b0', '#73639d', '#668f78'],
-  anime: ['#629de0', '#ffd3b7', '#555f8c', '#528573'],
+  anime: ['#629be8', '#ffc69f', '#4b5d91', '#367b68'],
 };
 const coats = ['#d96754', '#527fca', '#9a6dc2', '#cf9841', '#378e85', '#c05b83'];
 const skins = ['#d79874', '#e8b794', '#a96f52', '#eac3a1', '#bb805f', '#d49e80'];
@@ -16,6 +16,15 @@ function ellipse(c, x, y, rx, ry, fill) {
 function polygon(c, points, fill) {
   c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
   c.closePath(); c.fillStyle = fill; c.fill();
+}
+function outlinedPolygon(c, points, fill, ink = '#292744', width = 3) {
+  polygon(c, points, fill);
+  stroke(c, [...points, points[0]], ink, width);
+}
+function outlinedEllipse(c, x, y, rx, ry, fill, ink = '#292744', width = 3) {
+  ellipse(c, x, y, rx, ry, fill);
+  c.beginPath(); c.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), 0, 0, Math.PI * 2);
+  c.strokeStyle = ink; c.lineWidth = width; c.stroke();
 }
 function stroke(c, points, color, width) {
   c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
@@ -69,9 +78,36 @@ function interior(c, p, time) {
   const light = c.createRadialGradient(190, 150, 10, 190, 150, 330);
   light.addColorStop(0, '#fff1b745'); light.addColorStop(1, '#fff1b700'); rect(c, 0, 0, W, H, light);
 }
+function animeAtmosphere(c, plan, time, seed) {
+  c.save();
+  const glow = c.createRadialGradient(W*.74,H*.25,8,W*.74,H*.25,340);
+  glow.addColorStop(0, plan.night ? '#bdc8ff22' : '#fff2bd45'); glow.addColorStop(1,'#ffffff00');
+  c.globalCompositeOperation = 'screen'; rect(c,0,0,W,H,glow); c.globalCompositeOperation = 'source-over';
+  if (!plan.night && plan.environment !== 'space' && !plan.rain) {
+    for (let i=0;i<5;i++) {
+      const x = ((i*250 + time*(5+i%3*2)) % (W+260))-130;
+      const y = 42 + i%3*36;
+      c.globalAlpha = .20;
+      ellipse(c,x,y,30,9,'#fff8e9'); ellipse(c,x+18,y-5,25,13,'#fff8e9'); ellipse(c,x+38,y,28,9,'#fff8e9');
+    }
+  }
+  c.globalAlpha = .62;
+  for (let i=0;i<22;i++) {
+    const x = (rand(seed+i*13)*W + time*(i%2 ? 7 : -4))%(W+10);
+    const y = 65+rand(seed+i*13+3)*420;
+    const pulse = .7+.3*Math.sin(time*2+i);
+    if (i%3===0) {
+      c.save(); c.translate(x,y); c.rotate(time*.55+i); c.beginPath(); c.ellipse(0,0,3.4,1.4,0,0,Math.PI*2);
+      c.fillStyle = plan.environment === 'snow' ? '#ffffff' : '#ffe2a0'; c.fill(); c.restore();
+    } else ellipse(c,x,y,1.1*pulse,1.1*pulse,'#fff6d9');
+  }
+  const vignette = c.createRadialGradient(W/2,H/2,170,W/2,H/2,590);
+  vignette.addColorStop(0,'#ffffff00'); vignette.addColorStop(1,'#11132b26');
+  rect(c,0,0,W,H,vignette); c.restore();
+}
 export function drawEnvironment(c, plan, style, time, seed) {
   const p = palettes[style] || palettes.stylized;
-  if (plan.environment === 'interior') { interior(c, p, time); return; }
+  if (plan.environment === 'interior') { interior(c, p, time); if(style==='anime') animeAtmosphere(c,plan,time,seed); return; }
   const dark = plan.night || plan.environment === 'space';
   const sky = dark ? ['#10172f','#555181','#716188'] : plan.sunset ? ['#65588f','#f3a57f','#ffdc9d'] : [p[0],p[1],p[2]];
   rect(c, 0, 0, W, H, gradient(c, 0, 0, 0, H*.85, sky));
@@ -121,8 +157,102 @@ export function drawEnvironment(c, plan, style, time, seed) {
       }
     }
   }
+  if(style==='anime') animeAtmosphere(c,plan,time,seed);
 }
+function animeHuman(c, e, t, i, color, progress = 0.5) {
+  const ink = '#29243f', skin = skins[i % skins.length], action = e.action || 'still';
+  const hair = /blond|golden hair|सुनहरे बाल/iu.test(e.description || '') ? '#d5a64e' :
+    /white hair|grey hair|gray hair|सफेद बाल/iu.test(e.description || '') ? '#c8d0e1' :
+    /red hair|ginger|लाल बाल/iu.test(e.description || '') ? '#ba594d' :
+    /brown hair|भूरे बाल/iu.test(e.description || '') ? '#704736' : hairs[i % hairs.length];
+  const moving = ['walk','run','drive'].includes(action), gait = action === 'run' ? 12.5 : 7.1;
+  const stride = moving ? Math.sin(t * gait + i) * (action === 'run' ? 15 : 8) : 0;
+  const breath = Math.sin(t * 2.2 + i) * 1.3;
+  const blink = Math.sin(t * .86 + i * 1.7) > .996;
+  const emotion = e.emotion || 'neutral';
+  const waving = action === 'wave' || e.gesture === 'wave';
+  const leftLift = waving ? 42 + Math.sin(t * 8) * 7 : action === 'run' ? -stride * .38 : Math.sin(t * 2 + i) * 3;
+  const rightLift = action === 'run' ? stride * .38 : Math.sin(t * 2.2 + i + 1) * 2;
+  const shoe = '#302c48', trouser = '#364469';
+  c.save();
+  c.translate(0, breath);
+  if (action === 'run') c.rotate(-.035);
+  ellipse(c, 0, 0, 37, 8, '#11142655');
+  const limb = (points, tint, width = 10) => { stroke(c, points, ink, width + 5); stroke(c, points, tint, width); };
+  if (action === 'jump') {
+    limb([[-10,-69],[-24,-48],[-9,-31]], trouser, 10);
+    limb([[10,-69],[23,-51],[12,-34]], '#43547c', 10);
+    outlinedEllipse(c, -8, -30, 11, 6, shoe, ink, 2.6);
+    outlinedEllipse(c, 13, -33, 11, 6, shoe, ink, 2.6);
+  } else {
+    const strideLift = Math.abs(Math.sin(t * gait + i)) * (action === 'run' ? 9 : 3);
+    limb([[-10,-69],[-13 + stride,-37],[-17 + stride,-4 + strideLift]], trouser, 10);
+    limb([[10,-69],[13 - stride,-38],[18 - stride,-4 + Math.abs(Math.sin(t*gait+i+Math.PI))*4]], '#425077', 10);
+    outlinedEllipse(c, -18 + stride, -3 + strideLift, 12, 6, shoe, ink, 2.5);
+    outlinedEllipse(c, 18 - stride, -3, 12, 6, shoe, ink, 2.5);
+  }
+  const armLeft = [[-18,-116],[-30,-96-leftLift*.55],[-37,-78-leftLift]];
+  const armRight = [[18,-116],[30,-96-rightLift*.45],[36,-78-rightLift]];
+  limb(armLeft, color, 11); limb(armRight, color, 11);
+  outlinedEllipse(c, -37, -77-leftLift, 7, 8, skin, ink, 2.5);
+  outlinedEllipse(c, 36, -77-rightLift, 7, 8, skin, ink, 2.5);
+  outlinedPolygon(c, [[-22,-127],[-14,-132],[14,-132],[23,-124],[20,-78],[13,-66],[-12,-66],[-22,-80]],
+    gradient(c,-20,-130,20,-65,[color,'#fff4d9',color]), ink, 4);
+  // Costume accents, folds and collar keep the silhouette readable in motion.
+  outlinedPolygon(c, [[-11,-126],[0,-108],[11,-126],[5,-119],[0,-114],[-5,-119]], '#fff1d9', ink, 2.2);
+  stroke(c, [[-14,-103],[-7,-93],[-12,-84]], '#ffffff90', 2.2);
+  stroke(c, [[14,-103],[8,-94],[12,-83]], '#ffffff66', 1.8);
+  stroke(c, [[-20,-74],[0,-70],[20,-74]], '#f5d68b', 2.5);
+  outlinedEllipse(c, 0, -139, 8, 10, skin, ink, 2.5);
+  c.save(); c.translate(0,-151); c.rotate(emotion === 'curious' ? Math.sin(t*1.3)*.045 : emotion === 'sad' ? -.035 : 0);
+  outlinedEllipse(c, 0, 0, 25, 30, skin, ink, 3.5);
+  outlinedEllipse(c, -24, 2, 5, 8, skin, ink, 2.3); outlinedEllipse(c, 24, 2, 5, 8, skin, ink, 2.3);
+  // Large, layered eyes with specular highlights and expression-specific shapes.
+  const eyeY = 1, eyeH = emotion === 'surprised' || emotion === 'fearful' ? 10 : blink ? 1.5 : emotion === 'happy' ? 6 : 8.5;
+  for (const x of [-9,9]) {
+    if (emotion === 'happy' && !e.speaking) {
+      stroke(c, [[x-5,eyeY+1],[x,eyeY-4],[x+5,eyeY+1]], ink, 3);
+      stroke(c, [[x-4,eyeY+1],[x,eyeY-2],[x+4,eyeY+1]], '#fff0dc', 1.6);
+    } else {
+      outlinedEllipse(c,x,eyeY,6.8,eyeH,'#fff9ef',ink,2.3);
+      if (!blink) {
+        ellipse(c,x+.5,eyeY+1.7,3.7,5.2,gradient(c,x-3,eyeY-3,x+4,eyeY+7,['#b9e8fa','#5a8fd0','#543e73']));
+        ellipse(c,x+.7,eyeY+2.1,2.1,3.4,'#28253f');
+        ellipse(c,x-1.2,eyeY-.8,1.5,1.8,'#ffffff'); ellipse(c,x+2,eyeY+4,1,1,'#fff4d9');
+        stroke(c,[[x-6,eyeY-2],[x-2,eyeY-5],[x+3,eyeY-5],[x+6,eyeY-2]],ink,2.3);
+      }
+    }
+  }
+  if (emotion === 'angry') {
+    stroke(c,[[-15,-11],[-8,-8]],ink,3); stroke(c,[[8,-8],[15,-11]],ink,3);
+  } else if (emotion === 'sad' || emotion === 'fearful') {
+    stroke(c,[[-15,-10],[-8,-13]],ink,2.5); stroke(c,[[8,-13],[15,-10]],ink,2.5);
+  } else if (emotion === 'surprised') {
+    stroke(c,[[-15,-14],[-8,-16]],ink,2.5); stroke(c,[[8,-16],[15,-14]],ink,2.5);
+  } else {
+    stroke(c,[[-15,-10],[-8,-11]],ink,2.2); stroke(c,[[8,-11],[15,-10]],ink,2.2);
+  }
+  stroke(c,[[0,3],[-1,8],[2,9]],'#9c5c58',1.6);
+  const speaking = e.speaking || action === 'talk';
+  if (speaking) outlinedEllipse(c,0,14,4,2+Math.abs(Math.sin(t*12))*3,'#8c3f59',ink,1.3);
+  else if (emotion === 'surprised') outlinedEllipse(c,0,14,3.2,4.3,'#8c3f59',ink,1.5);
+  else if (emotion === 'happy') stroke(c,[[-5,12],[0,16],[5,12]],'#8c3f59',2.3);
+  else if (emotion === 'sad' || emotion === 'fearful') stroke(c,[[-5,15],[0,12],[5,15]],'#8c3f59',2.3);
+  else if (emotion === 'angry') stroke(c,[[-4,13],[0,12],[4,13]],'#8c3f59',2.2);
+  else stroke(c,[[-3,13],[0,13],[3,13]],'#8c3f59',1.8);
+  if (emotion === 'happy' || emotion === 'embarrassed') {
+    ellipse(c,-16,11,4,2.2,'#ec819077'); ellipse(c,16,11,4,2.2,'#ec819077');
+  }
+  // Hair silhouette and individual inked locks.
+  outlinedPolygon(c,[[-24,-3],[-27,-19],[-20,-31],[-8,-35],[9,-33],[23,-24],[27,-10],[21,-14],[16,-24],[10,-17],[3,-25],[-4,-15],[-12,-22],[-18,-8]],hair,ink,3.5);
+  stroke(c,[[-18,-25],[-12,-31],[-7,-32]],'#ffffff75',2.2);
+  stroke(c,[[3,-30],[9,-31],[15,-27]],'#ffffff55',1.7);
+  c.restore();
+  c.restore();
+}
+
 function human(c, e, t, i, color, style, progress = 0.5) {
+  if (style === 'anime') return animeHuman(c,e,t,i,color,progress);
   const skin = skins[i%skins.length], hair = /blond|golden hair/iu.test(e.description || '') ? '#bc8a4c' :
     /white hair|grey hair|gray hair/iu.test(e.description || '') ? '#b8bbc3' : hairs[i%hairs.length], action = e.action;
   const moving = ['walk','run','drive'].includes(action), gait = action === 'run' ? 12 : 7;
@@ -270,6 +400,35 @@ const defaultColors = {
   boat: '#a15e48', book: '#9574bb', cup: '#79a5bd', laptop: '#7b8fa7', flower: '#e17fa0', ball: '#e9aa47',
   house: '#b88770', castle: '#a18ab4', tree: '#528e68', table: '#9b7353',
 };
+function animeMotionEffects(c,e,x,y,scale,time,progress,direction,index) {
+  c.save(); c.globalAlpha = .48;
+  if (e.action === 'run' || e.action === 'drive') {
+    for (let j=0;j<6;j++) {
+      const offset = 16+j*10+(Math.sin(time*13+j+index)+1)*4;
+      const lineY = y-22-j*17;
+      stroke(c,[[x-direction*offset,lineY],[x-direction*(offset+22+j*4),lineY-2]],j%2 ? '#c8f1ff99' : '#fff2c299',1.2+j*.14);
+    }
+    const puff = Math.max(0,Math.sin(time*13+index));
+    for(let j=0;j<3;j++) ellipse(c,x-direction*(20+j*12),y-7-j*2,4+puff*3+j*1.4,2+puff*1.4,'#fff0d355');
+  } else if (e.action === 'jump') {
+    const currentU=clamp((progress-.12)/.68,0,1), groundY=y+4*68*currentU*(1-currentU);
+    for(let j=1;j<=5;j++) {
+      const trail=progress-j*.052;
+      if(trail<=.12) continue;
+      const u=clamp((trail-.12)/.68,0,1), arc=4*68*u*(1-u);
+      ellipse(c,x-direction*j*12,groundY-arc,2.2-j*.18,2.2-j*.18,j%2?'#d8f1ff99':'#fff0c9aa');
+    }
+    if(progress>.72&&progress<.9) for(let j=0;j<4;j++)
+      ellipse(c,x+Math.cos(j*1.57)*24*scale,y+Math.sin(j*1.57)*7,2.5,2.5,'#fff1caad');
+  } else if (e.action === 'fly' || e.action === 'float') {
+    for(let j=0;j<5;j++) ellipse(c,x-direction*j*11*scale,y+Math.sin(time*3+j)*4,2.1-j*.2,2.1-j*.2,'#bceeffa8');
+  }
+  if ((e.action === 'wave' || e.gesture === 'wave') && Math.sin(time*8+index)>0.3) {
+    const handX=x-37*scale,handY=y-120*scale;
+    stroke(c,[[handX+8,handY-4],[handX+13,handY-9],[handX+17,handY-13]],'#fff4cebb',1.6);
+  }
+  c.restore();
+}
 export function drawEntities(c, plan, time, progress, style) {
   const list = plan.entities;
   const positions = list.map((e, i) => {
@@ -302,6 +461,7 @@ export function drawEntities(c, plan, time, progress, style) {
     }
     const color = e.color || (e.kind === 'person' ? coats[(e.castIndex ?? i)%6] : defaultColors[e.kind]);
     const speaking = e.speaking;
+    if(style==='anime') animeMotionEffects(c,e,x,y,scale,time,progress,plan.direction||1,i);
     c.save(); c.translate(x, y); c.scale(scale, scale);
     if (e.action === 'spin' && ['ball','rocket','book','cup'].includes(e.kind)) {
       c.translate(0,-22); c.rotate(time*3); c.translate(0,22);

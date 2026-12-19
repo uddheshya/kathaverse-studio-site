@@ -22,7 +22,7 @@ export function createProduction({ getState, getConfig, cast, esc, safeLink, ico
     const urls = job?.urls || [];
     const film = getFilm();
     const options = [
-      ['free', 'Free animation', 'Illustrated scenes and synthetic voices in your browser'],
+      ['free', 'Anime 2D · Free', 'Hand-drawn scenes, expressions and synthetic voices on this device'],
       ['gpu', 'Own GPU · Wan', config.gpuConfigured ? 'Self-hosted AI video' : 'GPU worker connection required'],
       ['gemini', 'Gemini · paid', config.videoConfigured ? 'Uses your Gemini API quota and billing' : 'API key required'],
     ];
@@ -36,7 +36,7 @@ export function createProduction({ getState, getConfig, cast, esc, safeLink, ico
         '<span><strong>' + title + '</strong><small>' + desc + '</small></span></label>'
       ).join('') + '</div>' +
       (mode === 'free'
-        ? '<p class="field-hint">Free mode draws supported subjects and actions as 2D animation on this device. Complex details and reference photos may differ. Voices are synthetic.</p>' +
+        ? '<p class="field-hint">Anime 2D draws supported characters and actions locally with inked linework, changing expressions, cel-shaded color and action effects. Scene details are simplified; this is not studio CGI. Voices are synthetic.</p>' +
           '<label class="check-line"><input type="checkbox" id="include-voice" checked> Include Hindi or English dialogue voices</label>' +
           '<label class="check-line"><input type="checkbox" id="include-ambience" checked> Include scene ambience when available</label>' +
           '<div class="form-panel music-panel"><label class="field-label" for="music-preset">Background score · original generated music</label>' +

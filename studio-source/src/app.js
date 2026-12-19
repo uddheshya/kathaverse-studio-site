@@ -27,7 +27,7 @@ const styles = [
   {
     id: 'anime',
     title: 'Anime 2D',
-    description: 'Illustrated worlds and expressive motion',
+    description: 'Ink lines, cel-shading, expressive poses and action effects',
     preview: '/style-previews/anime-city.jpg',
   },
 ];
@@ -72,7 +72,7 @@ const newCharacter = () => ({
 const initial = () => ({
   step: 0,
   uiLanguage: localStorage.getItem('kathaverse-ui-language') === 'hi' ? 'hi' : 'en',
-  style: '',
+  style: 'anime',
   language: '',
   duration: 0,
   prompt: '',
@@ -112,6 +112,8 @@ try {
   /* A draft is optional when storage is unavailable. */
 }
 state.uiLanguage = state.uiLanguage === 'hi' ? 'hi' : 'en';
+// The local renderer currently ships one real visual pipeline: anime 2D.
+if (state.style !== 'anime') state.style = 'anime';
 if (state.step === 6 && !state.story) state.step = 5;
 setUILanguage(state.uiLanguage);
 let busy = false;
@@ -221,17 +223,33 @@ function choice(id, title, description, selected, art = '') {
 }
 function styleChoice(style) {
   const selected = state.style === style.id;
-  return '<button type="button" class="style-choice ' +
-    (selected ? 'selected' : '') +
-    '" data-choice="' + esc(style.id) + '" aria-pressed="' + selected + '" aria-label="' +
-    esc(style.title + (selected ? ', selected' : ', preview')) + '">' +
+  const locked = style.id !== 'anime';
+  return '<button type="button" class="style-choice ' + (selected ? 'selected ' : '') + (locked ? 'locked' : '') +
+    '" ' + (locked ? 'data-unlock-style="' + esc(style.id) + '" aria-pressed="false" aria-label="' +
+      esc(style.title + ', locked. Select unlock to learn more.') : 'data-choice="anime" aria-pressed="' + selected + '" aria-label="' +
+      esc(style.title + (selected ? ', selected' : ', select')) ) + '">' +
     '<span class="style-preview-media"><img src="' + esc(style.preview) + '" alt="" loading="eager">' +
     '<span class="style-preview-shade"></span><span class="style-preview-glint"></span>' +
-    '<span class="style-preview-play" aria-hidden="true">▶</span><span class="style-preview-tag">' +
-    uiText('LOOK PREVIEW', 'लुक प्रीव्यू') + '</span></span>' +
+    (locked ? '<span class="style-lock-cover"><b>LOCKED</b><span>Unlock</span></span>' : '<span class="style-preview-play" aria-hidden="true">▶</span>') +
+    '<span class="style-preview-tag">' +
+    (locked ? uiText('LOCKED · UNLOCK', 'लॉक · अनलॉक') : uiText('ANIME 2D · ACTIVE', 'एनीमे 2D · चालू')) + '</span></span>' +
     '<span class="style-choice-copy"><span><strong>' + esc(style.title) + '</strong><small>' +
-    esc(style.description) + '</small></span><span class="style-choice-check" aria-hidden="true">' +
+    esc(locked ? 'Locked while this renderer is being built' : 'Active renderer · detailed line art and motion') + '</small></span><span class="style-choice-check" aria-hidden="true">' +
     (selected ? icon('check') : '+') + '</span></span></button>';
+}
+function showStyleUnlock(styleId) {
+  const style = styles.find(item => item.id === styleId);
+  if (!style) return;
+  document.querySelector('#style-unlock-dialog')?.remove();
+  const dialog = document.createElement('dialog');
+  dialog.id = 'style-unlock-dialog'; dialog.className = 'style-unlock-dialog';
+  dialog.innerHTML = '<span class="mini-label">STYLE LOCKED</span><h2>' + esc(style.title) + '</h2>' +
+    '<p>This renderer is not ready yet, so it is locked instead of showing a background-only result. Anime 2D is the active style.</p>' +
+    '<button type="button" class="primary" data-close-style-unlock>Got it</button>';
+  document.body.append(dialog);
+  dialog.querySelector('[data-close-style-unlock]').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => dialog.remove());
+  dialog.showModal();
 }
 const cameraOptions = [
   ['', 'Follow prompt · steady'],
@@ -1139,6 +1157,10 @@ document.addEventListener('click', event => {
   }
   if (button.dataset.jumpScene !== undefined) {
     document.querySelector('#scene-card-' + Number(button.dataset.jumpScene))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  if (button.dataset.unlockStyle) {
+    showStyleUnlock(button.dataset.unlockStyle);
     return;
   }
   if (button.dataset.choice !== undefined) {

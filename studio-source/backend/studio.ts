@@ -49,7 +49,7 @@ const styles: Record<string, string> = {
   stylized: 'Expressive stylized 3D animation',
   cinematic: 'Cinematic CGI with realistic materials and lighting',
   fairytale: 'Painterly fairytale 3D animation',
-  anime: 'Expressive hand-drawn anime 2D animation',
+  anime: 'Original hand-drawn 2D anime feature look: clean ink contours, cel-shaded color, expressive faces and key poses, layered painted backgrounds, selective motion lines and impact accents. Keep character designs original; do not imitate a named film or studio.',
 };
 const text = { type: 'string' };
 const object = (properties: Record<string, unknown>) => ({
