@@ -1,5 +1,4 @@
 import { request } from './transport.js';
-import { artwork } from './art.js';
 import { createProduction } from './production.js';
 import { saveFilm, openSharedFilm } from './film.js';
 import { combineFilm } from './combine.js';
@@ -9,23 +8,27 @@ import { localize, setUILanguage, uiText } from './language.js';
 const styles = [
   {
     id: 'stylized',
-    title: 'Stylized 3D',
-    description: 'Pixar inspired characters and playful worlds',
+    title: 'Playful 3D',
+    description: 'Expressive characters and imaginative worlds',
+    preview: '/style-previews/storybook-forest.jpg',
   },
   {
     id: 'cinematic',
     title: 'Cinematic CGI',
-    description: 'Realistic materials and dramatic lighting',
+    description: 'Grounded materials and dramatic light',
+    preview: '/style-previews/cinematic-night.jpg',
   },
   {
     id: 'fairytale',
     title: 'Fairytale 3D',
-    description: 'Disney inspired settings and soft, rich colors',
+    description: 'Storybook settings and warm, soft colors',
+    preview: '/style-previews/fairytale-sunrise.jpg',
   },
   {
     id: 'anime',
     title: 'Anime 2D',
-    description: 'Illustrated frames and expressive motion',
+    description: 'Illustrated worlds and expressive motion',
+    preview: '/style-previews/anime-city.jpg',
   },
 ];
 const steps = [
@@ -210,6 +213,20 @@ function choice(id, title, description, selected, art = '') {
     '</span></span></button>'
   );
 }
+function styleChoice(style) {
+  const selected = state.style === style.id;
+  return '<button type="button" class="style-choice ' +
+    (selected ? 'selected' : '') +
+    '" data-choice="' + esc(style.id) + '" aria-pressed="' + selected + '" aria-label="' +
+    esc(style.title + (selected ? ', selected' : ', preview')) + '">' +
+    '<span class="style-preview-media"><img src="' + esc(style.preview) + '" alt="" loading="eager">' +
+    '<span class="style-preview-shade"></span><span class="style-preview-glint"></span>' +
+    '<span class="style-preview-play" aria-hidden="true">▶</span><span class="style-preview-tag">' +
+    uiText('LOOK PREVIEW', 'लुक प्रीव्यू') + '</span></span>' +
+    '<span class="style-choice-copy"><span><strong>' + esc(style.title) + '</strong><small>' +
+    esc(style.description) + '</small></span><span class="style-choice-check" aria-hidden="true">' +
+    (selected ? icon('check') : '+') + '</span></span></button>';
+}
 const cameraOptions = [
   ['', 'Follow prompt · steady'],
   ['Wide shot', 'Wide shot'],
@@ -259,33 +276,42 @@ function renderNav() {
   document.querySelector('#crumb-current').textContent =
     state.step === 0 ? 'New project' : steps[state.step][0];
 }
-function cinemaHero() {
-  const look = styles.find(item => item.id === state.style)?.title || uiText('Pick your visual direction', 'अपनी कहानी का लुक चुनें');
-  const language = state.language || uiText('Language not set', 'भाषा नहीं चुनी');
-  const duration = state.duration ? state.duration + 's' : uiText('Duration not set', 'अवधि नहीं चुनी');
-  return '<section class="cinema-hero"><div class="cinema-hero-copy"><div class="eyebrow">KATHAVERSE · CREATIVE STUDIO</div>' +
-    '<h1>' + uiText('Make a world. Then make it move.', 'अपनी दुनिया रचें। फिर उसे चलाएँ।') + '</h1>' +
-    '<p>' + uiText('Shape the look, characters and dialogue in one living workspace. Scroll through the story, direct each scene, then render a film.', 'एक ही वर्कस्पेस में लुक, किरदार और संवाद तय करें। कहानी में स्क्रॉल करें, हर सीन निर्देशित करें और फिर वीडियो बनाएं।') + '</p>' +
-    '<div class="hero-actions"><button type="button" class="primary" data-step="3">' + uiText('Shape your story', 'कहानी शुरू करें') + ' ' + icon('arrow') + '</button>' +
-    '<span class="hero-side-note">' + esc(look) + ' · ' + esc(language) + ' · ' + esc(duration) + '</span></div></div>' +
-    '<div class="cinema-hero-art" aria-hidden="true"><div class="hero-art-sky"></div><div class="hero-art-light"></div><div class="hero-art-ring"></div><div class="hero-art-ridge"></div><div class="hero-art-foreground"></div><div class="filmstrip">' +
-    Array.from({ length: 8 }, () => '<i></i>').join('') + '</div><span class="hero-art-label">01 / WORLD BUILDING</span></div></section>';
-}
 function renderStage() {
   ensureCharacters();
   const activeStep = state.step;
-  const sections = [];
-  for (let i = 0; i < steps.length; i++) {
-    state.step = i;
-    renderStepContent();
-    const body = stage.innerHTML;
-    sections.push('<section class="studio-section" data-section="' + i + '" id="studio-section-' + i + '">' +
-      (i === 6 ? '<div id="story-content">' + body + '</div>' : body) + '</section>');
-  }
-  state.step = activeStep;
-  stage.innerHTML = cinemaHero() + '<div class="story-dashboard">' + sections.join('') + '</div>';
+  stage.innerHTML = '';
+  renderStepContent();
+  const body = stage.innerHTML;
+  const currentStep = steps[activeStep];
+  const activeStyle = styles.find(item => item.id === state.style)?.title || uiText('No look selected', 'लुक नहीं चुना');
+  stage.innerHTML = '<div class="editor-workspace" data-section="' + activeStep + '">' +
+    '<div class="editor-windowbar"><span class="window-lights" aria-hidden="true"><i></i><i></i><i></i></span>' +
+    '<span class="editor-project-name">' + esc(state.story?.title || uiText('Untitled story', 'बिना नाम की कहानी')) + '</span>' +
+    '<span class="editor-project-state"><i></i>' + uiText('Local draft', 'लोकल ड्राफ़्ट') + '</span></div>' +
+    '<div class="editor-heading"><div><span class="editor-kicker">' + uiText('STORY STUDIO', 'स्टोरी स्टूडियो') +
+    ' <b>·</b> ' + String(activeStep + 1).padStart(2, '0') + ' / ' + String(steps.length).padStart(2, '0') +
+    '</span><h1>' + esc(currentStep[0]) + '</h1></div><span class="editor-look-chip"><i></i>' + esc(activeStyle) + '</span></div>' +
+    '<section class="editor-step" id="studio-section-' + activeStep + '" aria-label="' + esc(currentStep[0]) + '">' +
+    (activeStep === 6 ? '<div id="story-content">' + body + '</div>' : body) + '</section>' +
+    renderEditorTimeline() + '</div>';
   renderVideoPanel();
-  watchSections();
+}
+function renderEditorTimeline() {
+  if (state.story?.scenes?.length) {
+    return '<div class="editor-timeline"><div class="editor-timeline-heading"><span>' +
+      uiText('SCENE TIMELINE', 'सीन टाइमलाइन') + '</span><small>' + state.story.scenes.length + ' ' +
+      uiText(state.story.scenes.length === 1 ? 'scene' : 'scenes', 'सीन') + ' · ' + state.duration + 's</small></div>' +
+      '<div class="editor-scene-track">' + state.story.scenes.map((scene, i) =>
+        '<button type="button" class="editor-scene-clip" data-jump-scene="' + i + '" aria-label="' +
+        esc(uiText('Jump to scene ' + (i + 1), 'सीन ' + (i + 1) + ' पर जाएँ')) + '"><span>' +
+        String(i + 1).padStart(2, '0') + '</span><strong>' + esc(scene.title) + '</strong><small>' +
+        esc(scene.durationSeconds) + 's</small></button>').join('') + '</div></div>';
+  }
+  const progress = ((state.step + 1) / steps.length) * 100;
+  return '<div class="editor-timeline editor-workflow"><div class="editor-timeline-heading"><span>' +
+    uiText('STORY WORKFLOW', 'कहानी का क्रम') + '</span><small>' + String(state.step + 1).padStart(2, '0') +
+    ' / ' + String(steps.length).padStart(2, '0') + '</small></div><div class="workflow-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
+    Math.round(progress) + '"><i style="width:' + progress + '%"></i></div></div>';
 }
 function renderStepContent() {
   switch (state.step) {
@@ -297,17 +323,7 @@ function renderStepContent() {
           'How should your story look on screen? Select a visual direction to begin.'
         ) +
         '<div class="style-grid">' +
-        styles
-          .map(s =>
-            choice(
-              s.id,
-              s.title,
-              s.description,
-              state.style === s.id,
-              artwork(s.id)
-            )
-          )
-          .join('') +
+        styles.map(styleChoice).join('') +
         '</div>';
       break;
     case 1:
@@ -859,7 +875,7 @@ const orbitCopy = [
   ['Direct the scenes', 'Review the storyboard and refine the details.', 'सीन को आकार दें', 'स्टोरीबोर्ड देखें और बारीकियाँ सुधारें।'],
 ];
 function syncOrbit() {
-  const frame = document.querySelector('.cinema-ring');
+  const frame = document.querySelector('#story-orbit');
   const fill = document.querySelector('#orbit-fill');
   if (!frame || !fill) return;
   const sections = Array.from(document.querySelectorAll('[data-section]'));
@@ -890,6 +906,10 @@ function syncOrbit() {
   document.documentElement.style.setProperty('--story-progress', progress * 100 + '%');
   document.documentElement.style.setProperty('--hero-parallax', Math.min(window.scrollY, 420) + 'px');
   document.documentElement.dataset.look = state.style || 'stylized';
+  const preview = styles.find(item => item.id === state.style) || styles[0];
+  const previewImage = document.querySelector('#orbit-image');
+  if (previewImage && previewImage.getAttribute('src') !== preview.preview)
+    previewImage.setAttribute('src', preview.preview);
   document.querySelector('#orbit-percent').textContent = String(Math.round(progress * 100)).padStart(2, '0') + '%';
   document.querySelector('#orbit-step-count').textContent = uiText(
     String(state.step + 1).padStart(2, '0') + ' / 07 · STORY',
@@ -940,7 +960,7 @@ function go(step) {
   errorText = '';
   showMessage('');
   save();
-  renderNav();
+  render();
   document.querySelector('#studio-section-' + step)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function invalidate() {
@@ -1169,7 +1189,7 @@ document.addEventListener('input', event => {
       state.story[el.dataset.edit] = value;
     else if (scene && el.dataset.edit === 'scene-title') {
       scene.title = value;
-      const timelineTitle = document.querySelector('.timeline-stop[data-jump-scene="' + Number(el.dataset.index) + '"] .timeline-title');
+      const timelineTitle = document.querySelector('.editor-scene-clip[data-jump-scene="' + Number(el.dataset.index) + '"] strong');
       if (timelineTitle) timelineTitle.textContent = value;
     }
     else if (scene && el.dataset.edit === 'line')
