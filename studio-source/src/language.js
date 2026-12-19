@@ -123,6 +123,7 @@ const hindi = new Map(Object.entries({
   Cancel: 'रद्द करें',
   'Film player': 'वीडियो प्लेयर',
   'The studio could not reach its backend. Please try again.': 'स्टूडियो सर्वर से जुड़ नहीं पाया। फिर कोशिश करें।',
+  'The request took too long. Your draft is saved; please try again.': 'अनुरोध में ज़्यादा समय लगा। आपका ड्राफ़्ट सेव है; फिर कोशिश करें।',
   'Story generation could not finish. Your draft is saved. Please try again.': 'कहानी अभी पूरी नहीं बन पाई। आपका ड्राफ्ट सेव है। फिर कोशिश करें।',
   'AI planning was unavailable. A local prompt-first plan was created without online references.': 'AI कहानी सहायक अभी उपलब्ध नहीं था। आपके लिखे आइडिया से एक बेसिक सीन-प्लान बना दिया है।',
   'CHARACTER BIBLE': 'किरदारों की जानकारी',
@@ -162,6 +163,19 @@ const hindi = new Map(Object.entries({
   'Hindi story and dialogue': 'हिंदी कहानी और संवाद',
   'Write or suggest lines': 'संवाद लिखें या सुझाव लें',
   'Voice · ': 'आवाज़ · ',
+  'LIVE CANVAS': 'लाइव कैनवास',
+  'SCROLL TO TRAVEL THROUGH YOUR FILM': 'अपनी फ़िल्म में आगे बढ़ने के लिए स्क्रॉल करें',
+  'KATHAVERSE · CREATIVE STUDIO': 'कथावर्स · क्रिएटिव स्टूडियो',
+  'Make a world. Then make it move.': 'अपनी दुनिया रचें। फिर उसे चलाएँ।',
+  'Shape the look, characters and dialogue in one living workspace. Scroll through the story, direct each scene, then render a film.': 'एक ही वर्कस्पेस में लुक, किरदार और संवाद तय करें। कहानी में स्क्रॉल करें, हर सीन निर्देशित करें और फिर वीडियो बनाएं।',
+  'Pick your visual direction': 'अपनी कहानी का लुक चुनें',
+  'Language not set': 'भाषा नहीं चुनी',
+  'Duration not set': 'अवधि नहीं चुनी',
+  'Shape your story': 'कहानी शुरू करें',
+  'All story details are ready': 'कहानी की जानकारी तैयार है',
+  'Draft saves on this device': 'ड्राफ़्ट इसी डिवाइस पर सेव है',
+  'Open render controls': 'वीडियो बनाने के विकल्प खोलें',
+  'Complete the highlighted story details first.': 'पहले कहानी की ज़रूरी जानकारी पूरी करें।',
 }));
 
 const originalAttributes = new WeakMap();

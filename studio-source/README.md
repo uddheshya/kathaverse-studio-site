@@ -9,7 +9,7 @@ Turn a story idea into a short illustrated animation. Choose a visual direction 
 
 The hosted studio includes a browser-based illustrated video workflow with English and Hindi dialogue. Rendering options depend on the selected provider and available hardware. The optional Wan worker needs a separate CUDA GPU and is not included in the hosted deployment.
 
-The source also includes a scene timeline, character reference panel, selectable camera direction, prompt-first local storyboards, and an English/Hindi interface toggle. AI story planning keeps the requested cast and scene order in view. Share links are created only after the creator confirms public link access; the share action then opens the device share sheet or copies the link when the browser allows it.
+The source also includes a continuous cinematic dashboard, scroll-linked scene navigation, a live creative monitor, scene timeline, character reference panel, selectable camera direction, prompt-first local storyboards, and an English/Hindi interface toggle. AI story planning keeps the requested cast and scene order in view. Copy and Share create the public link directly; the interface explains that anyone with the link can watch and download the film.
 
 ## Project layout
 
@@ -21,7 +21,7 @@ The source also includes a scene timeline, character reference panel, selectable
 
 ## Run and deploy
 
-This project uses the AppDeploy runtime for its backend and the `@appdeploy/client` and `@appdeploy/sdk` modules. Run and deploy the full studio through an AppDeploy project with those runtime modules available. The browser-only development server does not provide the hosted story-generation and sharing backend by itself.
+This project uses the AppDeploy runtime for its backend and `@appdeploy/sdk`. The frontend sends same-origin `/__mock` requests through `src/transport.js`, so the source can build without the private client package. Run and deploy the full studio through an AppDeploy project with the backend SDK available. The browser-only development server does not provide the hosted story-generation and sharing backend by itself.
 
 The optional GPU worker has its own hardware and setup notes in [`gpu-worker/README.md`](gpu-worker/README.md). It requires a compatible Linux CUDA machine and is not needed to try the hosted illustrated-video workflow.
 

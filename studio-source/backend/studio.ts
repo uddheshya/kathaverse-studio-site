@@ -78,22 +78,29 @@ async function reserveDaily(kind: string, limit: number): Promise<boolean> {
   const id = kind + '-' + new Date().toISOString().slice(0, 10);
   try {
     await db.tx.add('daily_usage', [{ id, used: 0 }]);
-    const [record] = await db.get<{ used: number }>('daily_usage', [id], {
-      consistent: true,
-    });
-    if (!record || record.used >= limit) return false;
-    const [updated] = await db.tx.update(
-      'daily_usage',
-      [
-        {
-          id,
-          record: { used: increment(1) },
-          if: { used: record.used },
-        },
-      ],
-      { patch: true }
-    );
-    return updated;
+  } catch {
+    // A daily row may already exist. Read it below and reserve with a conditional update.
+  }
+  try {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const [record] = await db.get<{ used: number }>('daily_usage', [id], {
+        consistent: true,
+      });
+      if (!record || record.used >= limit) return false;
+      const [updated] = await db.tx.update(
+        'daily_usage',
+        [
+          {
+            id,
+            record: { used: increment(1) },
+            if: { used: record.used },
+          },
+        ],
+        { patch: true }
+      );
+      if (updated) return true;
+    }
+    return false;
   } catch {
     return false;
   }
@@ -112,7 +119,11 @@ function validCast(value: unknown): value is Character[] {
       typeof c.dialogue !== 'string' ||
       c.dialogue.length > 1500 ||
       typeof c.voice !== 'string' ||
-      c.voice.length > 150
+      c.voice.length > 150 ||
+      (c.referenceImage !== undefined &&
+        (typeof c.referenceImage !== 'string' ||
+          c.referenceImage.length > 240000 ||
+          !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(c.referenceImage)))
     )
       return false;
     const name = c.name.trim().toLowerCase();
@@ -142,6 +153,8 @@ function validStory(s: Story): boolean {
     s &&
     typeof s.title === 'string' &&
     s.title.length <= 250 &&
+    typeof s.synopsis === 'string' && s.synopsis.length <= 3000 &&
+    typeof s.logline === 'string' && s.logline.length <= 1000 &&
     Array.isArray(s.scenes) &&
     s.scenes.length > 0 &&
     s.scenes.length <= 6 &&
@@ -149,18 +162,22 @@ function validStory(s: Story): boolean {
       scene =>
         scene &&
         typeof scene.title === 'string' &&
+        scene.title.length <= 250 &&
         typeof scene.visual === 'string' &&
         scene.visual.length <= 5000 &&
         typeof scene.camera === 'string' &&
+        scene.camera.length <= 500 &&
         typeof scene.sound === 'string' &&
+        scene.sound.length <= 500 &&
         Number.isInteger(scene.durationSeconds) &&
         scene.durationSeconds >= 3 &&
         scene.durationSeconds <= 60 &&
         Array.isArray(scene.dialogue) &&
         scene.dialogue.length <= 12 &&
-        scene.dialogue.every(
-          d => typeof d.character === 'string' && typeof d.line === 'string'
-        )
+          scene.dialogue.every(
+          d => typeof d.character === 'string' && d.character.length <= 80 &&
+            typeof d.line === 'string' && d.line.length <= 1500
+          )
     )
   );
 }

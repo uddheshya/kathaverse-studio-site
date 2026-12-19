@@ -185,17 +185,11 @@ function heading(kicker, title, desc) {
   return (
     '<div class="stage-heading"><div class="eyebrow">' +
     esc(kicker) +
-    '</div><h1>' +
+    '</div><h2>' +
     esc(title) +
-    '</h1><p>' +
+    '</h2><p>' +
     esc(desc) +
-    '</p><div class="progress-track" aria-label="Step ' +
-    (state.step + 1) +
-    ' of 7">' +
-    steps
-      .map((_, i) => '<i class="' + (i <= state.step ? 'on' : '') + '"></i>')
-      .join('') +
-    '</div></div>'
+    '</p></div>'
   );
 }
 function choice(id, title, description, selected, art = '') {
@@ -239,14 +233,14 @@ function cameraControl(scene, index) {
 function renderNav() {
   nav.innerHTML = steps
     .map(([name, hint], i) => {
-      const done = i < state.step && valid(i);
+      const done = i !== state.step && valid(i);
       return (
         '<button type="button" class="nav-step ' +
         (i === state.step ? 'active' : done ? 'done' : '') +
         '" data-step="' +
         i +
         '" ' +
-        (!reachable(i) || (i === 6 && !state.story) || busy ? 'disabled' : '') +
+        (busy ? 'disabled' : '') +
         ' ' +
         (i === state.step ? 'aria-current="step"' : '') +
         ' title="' +
@@ -265,7 +259,35 @@ function renderNav() {
   document.querySelector('#crumb-current').textContent =
     state.step === 0 ? 'New project' : steps[state.step][0];
 }
+function cinemaHero() {
+  const look = styles.find(item => item.id === state.style)?.title || uiText('Pick your visual direction', 'अपनी कहानी का लुक चुनें');
+  const language = state.language || uiText('Language not set', 'भाषा नहीं चुनी');
+  const duration = state.duration ? state.duration + 's' : uiText('Duration not set', 'अवधि नहीं चुनी');
+  return '<section class="cinema-hero"><div class="cinema-hero-copy"><div class="eyebrow">KATHAVERSE · CREATIVE STUDIO</div>' +
+    '<h1>' + uiText('Make a world. Then make it move.', 'अपनी दुनिया रचें। फिर उसे चलाएँ।') + '</h1>' +
+    '<p>' + uiText('Shape the look, characters and dialogue in one living workspace. Scroll through the story, direct each scene, then render a film.', 'एक ही वर्कस्पेस में लुक, किरदार और संवाद तय करें। कहानी में स्क्रॉल करें, हर सीन निर्देशित करें और फिर वीडियो बनाएं।') + '</p>' +
+    '<div class="hero-actions"><button type="button" class="primary" data-step="3">' + uiText('Shape your story', 'कहानी शुरू करें') + ' ' + icon('arrow') + '</button>' +
+    '<span class="hero-side-note">' + esc(look) + ' · ' + esc(language) + ' · ' + esc(duration) + '</span></div></div>' +
+    '<div class="cinema-hero-art" aria-hidden="true"><div class="hero-art-sky"></div><div class="hero-art-light"></div><div class="hero-art-ring"></div><div class="hero-art-ridge"></div><div class="hero-art-foreground"></div><div class="filmstrip">' +
+    Array.from({ length: 8 }, () => '<i></i>').join('') + '</div><span class="hero-art-label">01 / WORLD BUILDING</span></div></section>';
+}
 function renderStage() {
+  ensureCharacters();
+  const activeStep = state.step;
+  const sections = [];
+  for (let i = 0; i < steps.length; i++) {
+    state.step = i;
+    renderStepContent();
+    const body = stage.innerHTML;
+    sections.push('<section class="studio-section" data-section="' + i + '" id="studio-section-' + i + '">' +
+      (i === 6 ? '<div id="story-content">' + body + '</div>' : body) + '</section>');
+  }
+  state.step = activeStep;
+  stage.innerHTML = cinemaHero() + '<div class="story-dashboard">' + sections.join('') + '</div>';
+  renderVideoPanel();
+  watchSections();
+}
+function renderStepContent() {
   switch (state.step) {
     case 0:
       stage.innerHTML =
@@ -476,8 +498,9 @@ function renderStage() {
   }
 }
 function renderStory() {
+  const target = document.querySelector('#story-content') || stage;
   if (!state.story || !Array.isArray(state.story.scenes)) {
-    stage.innerHTML = heading(
+    target.innerHTML = heading(
       '07 / 07 · Story review',
       'Your story plan',
       'Generate a story to see the scene plan.'
@@ -485,7 +508,7 @@ function renderStory() {
     return;
   }
   const s = state.story;
-  stage.innerHTML =
+  target.innerHTML =
     heading(
       '07 / 07 · Story review',
       'Your story plan',
@@ -804,37 +827,22 @@ async function reviseScene() {
   }
 }
 function renderFooter() {
-  const back = state.step
-    ? '<button type="button" class="secondary" data-action="back" ' +
-      (busy ? 'disabled' : '') +
-      '>' +
-      icon('back') +
-      ' Back</button>'
-    : '<span class="footer-note">Step 1 of 7</span>';
-  let right;
-  if (state.step === 6) {
-    right =
-      '<button type="button" class="secondary" data-action="export">' +
-      icon('download') +
-      ' Export plan</button>';
-  } else {
-    right =
-      '<button type="button" class="primary" data-action="next" ' +
-      (busy || !valid(state.step) ? 'disabled' : '') +
-      '>' +
-      (busy
-        ? '<span class="spinner"></span> Generating…'
-        : state.step === 5
-          ? icon('spark') + ' Generate story'
-          : 'Continue ' + icon('arrow')) +
-      '</button>';
-  }
+  const ready = [0, 1, 2, 3, 4, 5].every(valid);
+  const action = state.story ? 'open-render' : 'generate-story';
+  const label = busy
+    ? '<span class="spinner"></span> Generating…'
+    : state.story
+      ? icon('arrow') + ' Open render controls'
+      : icon('spark') + ' Generate story';
   footer.innerHTML =
-    '<div class="footer-left">' +
-    back +
-    '</div><div class="footer-right">' +
-    right +
+    '<div class="footer-left"><span class="footer-note">' +
+    uiText(ready ? 'All story details are ready' : 'Draft saves on this device', ready ? 'कहानी की जानकारी तैयार है' : 'ड्राफ़्ट इसी डिवाइस पर सेव है') +
+    '</span></div><div class="footer-right">' +
+    (state.story ? '<button type="button" class="secondary" data-action="export">' + icon('download') + ' Export plan</button>' : '') +
+    '<button type="button" class="primary" data-action="' + action + '" ' +
+    (busy || (!state.story && !ready) ? 'disabled' : '') + '>' + label + '</button>' +
     '</div>';
+  localize(footer);
 }
 function showMessage(text) {
   errorText = text;
@@ -851,24 +859,62 @@ const orbitCopy = [
   ['Direct the scenes', 'Review the storyboard and refine the details.', 'सीन को आकार दें', 'स्टोरीबोर्ड देखें और बारीकियाँ सुधारें।'],
 ];
 function syncOrbit() {
-  const globe = document.querySelector('.story-globe');
+  const frame = document.querySelector('.cinema-ring');
   const fill = document.querySelector('#orbit-fill');
-  if (!globe || !fill) return;
+  if (!frame || !fill) return;
+  const sections = Array.from(document.querySelectorAll('[data-section]'));
+  if (sections.length) {
+    const focusLine = window.innerHeight * .36;
+    let active = sections.find(section => {
+      const rect = section.getBoundingClientRect();
+      return rect.top <= focusLine && rect.bottom > focusLine;
+    });
+    if (!active) active = sections.reduce((nearest, section) => {
+      const rect = section.getBoundingClientRect();
+      const distance = Math.abs(rect.top - focusLine);
+      return distance < nearest.distance ? { section, distance } : nearest;
+    }, { section: sections[0], distance: Infinity }).section;
+    const activeStep = Number(active.dataset.section);
+    if (Number.isInteger(activeStep) && activeStep !== state.step) {
+      state.step = activeStep;
+      renderNav();
+      document.querySelector('#crumb-current').textContent = steps[activeStep][0];
+    }
+  }
   const stepProgress = state.step / (steps.length - 1);
   const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   const scrollProgress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
   const progress = Math.max(stepProgress, scrollProgress * 0.82 + stepProgress * 0.18);
   const rotation = Math.round((progress * 360 + stepProgress * 24) % 360);
-  globe.style.setProperty('--story-rotation', rotation + 'deg');
-  document.querySelector('.orbit-path-a')?.style.setProperty('--story-rotation', rotation + 'deg');
+  frame.style.setProperty('--story-rotation', rotation + 'deg');
   document.documentElement.style.setProperty('--story-progress', progress * 100 + '%');
+  document.documentElement.style.setProperty('--hero-parallax', Math.min(window.scrollY, 420) + 'px');
+  document.documentElement.dataset.look = state.style || 'stylized';
   document.querySelector('#orbit-percent').textContent = String(Math.round(progress * 100)).padStart(2, '0') + '%';
   document.querySelector('#orbit-step-count').textContent = uiText(
-    'STEP ' + String(state.step + 1).padStart(2, '0') + ' / 07',
-    'कदम ' + String(state.step + 1).padStart(2, '0') + ' / 07'
+    String(state.step + 1).padStart(2, '0') + ' / 07 · STORY',
+    String(state.step + 1).padStart(2, '0') + ' / 07 · कहानी'
   );
   document.querySelector('#orbit-step-title').textContent = uiText(orbitCopy[state.step][0], orbitCopy[state.step][2]);
   document.querySelector('#orbit-caption').textContent = uiText(orbitCopy[state.step][1], orbitCopy[state.step][3]);
+}
+let revealObserver;
+function watchSections() {
+  revealObserver?.disconnect();
+  const sections = document.querySelectorAll('.studio-section');
+  if (!('IntersectionObserver' in window)) {
+    sections.forEach(section => section.classList.add('revealed'));
+    return;
+  }
+  revealObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('revealed');
+        revealObserver.unobserve(entry.target);
+      }
+    }
+  }, { threshold: .08, rootMargin: '0px 0px -5% 0px' });
+  sections.forEach(section => revealObserver.observe(section));
 }
 let orbitFrame = 0;
 window.addEventListener('scroll', () => {
@@ -892,9 +938,10 @@ function render() {
 function go(step) {
   state.step = step;
   errorText = '';
+  showMessage('');
   save();
-  render();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  renderNav();
+  document.querySelector('#studio-section-' + step)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function invalidate() {
   state.story = null;
@@ -907,6 +954,7 @@ function usePromptPlan(warning = '') {
   markVideoStale();
   busy = false;
   stage.inert = false;
+  render();
   go(6);
 }
 async function generate() {
@@ -946,6 +994,7 @@ async function generate() {
     markVideoStale();
     busy = false;
     stage.inert = false;
+    render();
     go(6);
   } catch (error) {
     const detail = error instanceof Error && error.message ? error.message : '';
@@ -992,8 +1041,7 @@ document.addEventListener('click', event => {
   }
   if (button.dataset.step !== undefined) {
     const step = Number(button.dataset.step);
-    if (step < 6 && reachable(step)) go(step);
-    else if (step === 6 && state.story) go(6);
+    if (Number.isInteger(step) && step >= 0 && step < steps.length) go(step);
     return;
   }
   if (button.dataset.jumpScene !== undefined) {
@@ -1002,9 +1050,10 @@ document.addEventListener('click', event => {
   }
   if (button.dataset.choice !== undefined) {
     const value = button.dataset.choice;
-    if (state.step === 0) state.style = value;
-    if (state.step === 1) state.language = value;
-    if (state.step === 2) state.duration = Number(value);
+    const section = Number(button.closest('[data-section]')?.dataset.section);
+    if (section === 0) state.style = value;
+    if (section === 1) state.language = value;
+    if (section === 2) state.duration = Number(value);
     invalidate();
     save();
     render();
@@ -1019,13 +1068,19 @@ document.addEventListener('click', event => {
     return;
   }
   switch (button.dataset.action) {
-    case 'back':
-      go(Math.max(0, state.step - 1));
+    case 'generate-story': {
+      const missing = [0, 1, 2, 3, 4, 5].find(index => !valid(index));
+      if (missing !== undefined) {
+        showMessage(uiText('Complete the highlighted story details first.', 'पहले कहानी की ज़रूरी जानकारी पूरी करें।'));
+        go(missing);
+        return;
+      }
+      generate();
       break;
-    case 'next':
-      if (!valid(state.step)) return;
-      if (state.step === 5) generate();
-      else go(state.step + 1);
+    }
+    case 'open-render':
+      if (!state.story) return;
+      document.querySelector('#video-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       break;
     case 'example':
       state.prompt =
@@ -1084,11 +1139,11 @@ document.addEventListener('input', event => {
   } else if (el.dataset.field === 'research') {
     state.research = el.checked;
     invalidate();
-    renderStage();
+    render();
   } else if (el.dataset.field === 'planningMode') {
     state.planningMode = el.value === 'ai' ? 'ai' : 'prompt';
     invalidate();
-    renderStage();
+    render();
   } else if (
     el.dataset.field === 'researchTopic' ||
     el.dataset.field === 'researchMode'
@@ -1124,7 +1179,7 @@ document.addEventListener('input', event => {
   } else return;
   save();
   renderNav();
-  if (state.step !== 6) renderFooter();
+  renderFooter();
 });
 document.addEventListener('change', async event => {
   const el = event.target;
@@ -1177,7 +1232,7 @@ document.addEventListener('change', async event => {
     markVideoStale();
     save();
     showMessage('');
-    if (state.step === 4) renderStage();
+    if (state.step === 4) render();
   } catch {
     showMessage('This image could not be processed. Try a smaller image.');
   } finally {
@@ -1211,22 +1266,7 @@ request('/api/config')
     document.querySelector('#engine-status').textContent = config.aiConfigured
       ? uiText('AI story engine connected', 'AI कहानी सहायक जुड़ा है')
       : uiText('Story planner · AI key optional', 'कहानी सहायक · AI key ज़रूरी नहीं');
-    if (state.step === 3) renderStage();
-    if (state.step === 6) {
-      if (config.aiConfigured) {
-        document.querySelectorAll('.scene-card .inline-row').forEach((row, index) => {
-          if (row.querySelector('[data-action="revise"]')) return;
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'subtle small-button';
-          button.dataset.action = 'revise';
-          button.dataset.index = String(index);
-          button.textContent = 'Revise with AI';
-          row.append(button);
-        });
-      }
-      production.render();
-    }
+    render();
   })
   .catch(() => {
     document.querySelector('#engine-status').textContent =

@@ -17,7 +17,7 @@ The free browser renderer creates illustrated 2D scenes with synthetic English o
 
 ## App overview
 
-The studio guides a creator through visual style, language and duration, then accepts a story prompt and character dialogue. Story Review includes an editable scene timeline, a character reference panel, per-scene camera direction and a playable storyboard preview. The free local planner preserves the prompt and written dialogue, including common Hindi and Hinglish scene cues.
+The studio puts visual style, language, duration, story prompt, cast and dialogue in one scrollable creative dashboard. A cinematic monitor and animated section navigation follow the story as you move through it. Story Review includes an editable scene timeline, a character reference panel, per-scene camera direction and a playable storyboard preview. The free local planner preserves the prompt and written dialogue, including common Hindi and Hinglish scene cues.
 
 The frontend uses JavaScript, TypeScript, Vite, CSS, Mediabunny and eSpeak NG. The backend uses AppDeploy runtime APIs for story-generation routes and shared-film storage. The optional GPU worker uses Python and Wan 2.2.
 
@@ -25,7 +25,7 @@ The frontend uses JavaScript, TypeScript, Vite, CSS, Mediabunny and eSpeak NG. T
 
 The project page is plain HTML and CSS. Open `index.html` locally to preview it. GitHub Pages publishes the repository root from the `main` branch.
 
-The studio source depends on AppDeploy's `@appdeploy/client` and `@appdeploy/sdk` runtime modules. Use an AppDeploy project to run and deploy the full studio. See [`studio-source/README.md`](studio-source/README.md) for details.
+The backend uses AppDeploy's `@appdeploy/sdk` runtime module. The frontend sends same-origin `/__mock` API requests through [`studio-source/src/transport.js`](studio-source/src/transport.js). Use an AppDeploy project to run and deploy the full studio. See [`studio-source/README.md`](studio-source/README.md) for details.
 
 ## Third-party components
 
