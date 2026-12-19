@@ -108,6 +108,7 @@ try {
   /* A draft is optional when storage is unavailable. */
 }
 state.uiLanguage = state.uiLanguage === 'hi' ? 'hi' : 'en';
+if (state.step === 6 && !state.story) state.step = 5;
 setUILanguage(state.uiLanguage);
 let busy = false;
 let config = {
@@ -251,13 +252,14 @@ function renderNav() {
   nav.innerHTML = steps
     .map(([name, hint], i) => {
       const done = i !== state.step && valid(i);
+      const locked = !reachable(i) || (i === 6 && !state.story);
       return (
         '<button type="button" class="nav-step ' +
         (i === state.step ? 'active' : done ? 'done' : '') +
         '" data-step="' +
         i +
         '" ' +
-        (busy ? 'disabled' : '') +
+        (busy || locked ? 'disabled' : '') +
         ' ' +
         (i === state.step ? 'aria-current="step"' : '') +
         ' title="' +
@@ -844,19 +846,32 @@ async function reviseScene() {
 }
 function renderFooter() {
   const ready = [0, 1, 2, 3, 4, 5].every(valid);
-  const action = state.story ? 'open-render' : 'generate-story';
+  const stepReady = valid(state.step);
+  const action = state.story
+    ? state.step === 6 ? 'open-render' : state.step === 5 ? 'review-story' : 'next-step'
+    : state.step === 5 ? 'generate-story' : 'next-step';
+  const hindiSteps = ['एनिमेशन लुक', 'भाषा', 'अवधि', 'कहानी का आइडिया', 'किरदार', 'संवाद', 'कहानी की समीक्षा'];
   const label = busy
-    ? '<span class="spinner"></span> Generating…'
-    : state.story
-      ? icon('arrow') + ' Open render controls'
-      : icon('spark') + ' Generate story';
+    ? '<span class="spinner"></span> ' + uiText('Generating…', 'बन रही है…')
+    : action === 'next-step'
+      ? icon('arrow') + ' ' + uiText('Next: ' + steps[state.step + 1][0], 'आगे: ' + hindiSteps[state.step + 1])
+      : action === 'review-story'
+        ? icon('arrow') + ' ' + uiText('Review story', 'कहानी देखें')
+        : action === 'open-render'
+          ? icon('arrow') + ' ' + uiText('Open render controls', 'रेंडर सेटिंग खोलें')
+          : icon('spark') + ' ' + uiText('Generate story', 'कहानी बनाएँ');
+  const note = ready
+    ? uiText('All story details are ready', 'कहानी की जानकारी तैयार है')
+    : stepReady
+      ? uiText('Step complete · continue when ready', 'यह चरण पूरा है · आगे बढ़ें')
+      : uiText('Complete this step to continue', 'आगे बढ़ने के लिए यह चरण पूरा करें');
   footer.innerHTML =
     '<div class="footer-left"><span class="footer-note">' +
-    uiText(ready ? 'All story details are ready' : 'Draft saves on this device', ready ? 'कहानी की जानकारी तैयार है' : 'ड्राफ़्ट इसी डिवाइस पर सेव है') +
+    note +
     '</span></div><div class="footer-right">' +
     (state.story ? '<button type="button" class="secondary" data-action="export">' + icon('download') + ' Export plan</button>' : '') +
     '<button type="button" class="primary" data-action="' + action + '" ' +
-    (busy || (!state.story && !ready) ? 'disabled' : '') + '>' + label + '</button>' +
+    (busy || (action === 'next-step' && !stepReady) || (action === 'generate-story' && !ready) || (action === 'open-render' && !state.story) ? 'disabled' : '') + '>' + label + '</button>' +
     '</div>';
   localize(footer);
 }
@@ -1088,7 +1103,21 @@ document.addEventListener('click', event => {
     return;
   }
   switch (button.dataset.action) {
+    case 'next-step':
+      if (!valid(state.step)) {
+        showMessage(uiText('Complete this step before continuing.', 'आगे बढ़ने से पहले यह चरण पूरा करें।'));
+        return;
+      }
+      go(Math.min(state.step + 1, 5));
+      break;
+    case 'review-story':
+      if (state.story) go(6);
+      break;
     case 'generate-story': {
+      if (state.step !== 5) {
+        go(5);
+        return;
+      }
       const missing = [0, 1, 2, 3, 4, 5].find(index => !valid(index));
       if (missing !== undefined) {
         showMessage(uiText('Complete the highlighted story details first.', 'पहले कहानी की ज़रूरी जानकारी पूरी करें।'));
