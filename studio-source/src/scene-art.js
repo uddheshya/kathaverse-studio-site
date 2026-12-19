@@ -78,6 +78,46 @@ function interior(c, p, time) {
   const light = c.createRadialGradient(190, 150, 10, 190, 150, 330);
   light.addColorStop(0, '#fff1b745'); light.addColorStop(1, '#fff1b700'); rect(c, 0, 0, W, H, light);
 }
+function staircase(c, time, night) {
+  const x0 = 54, baseY = 452, tread = 47, rise = 12, count = 18, endX = x0 + tread * count;
+  // Stairwell wall and landing give this setting its own geography.
+  rect(c, 0, 0, W, H, gradient(c, 0, 0, W, H, night ? ['#20243b','#51425b','#39384b'] : ['#899ab0','#d9c7bd','#827d8a']));
+  rect(c, 0, 395, W, 145, gradient(c, 0, 395, 0, H, ['#676578','#302f43']));
+  rect(c, 672, 86, 198, 176, '#4a5265', 8);
+  rect(c, 682, 96, 178, 156, gradient(c, 0, 96, 0, 252, night ? ['#565e83','#9c8eaa'] : ['#a8d6dd','#f5d2aa']), 3);
+  stroke(c, [[771,96],[771,252]], '#515267', 6); stroke(c, [[682,174],[860,174]], '#515267', 6);
+  const stairPoints = [[x0, baseY]];
+  for (let i = 0; i < count; i++) stairPoints.push([x0 + (i+1)*tread, baseY - i*rise], [x0 + (i+1)*tread, baseY - (i+1)*rise]);
+  stairPoints.push([endX, H], [x0, H]); polygon(c, stairPoints, gradient(c, x0, 250, endX, 520, ['#6e6b7d','#35364a','#24283b']));
+  for (let i = 0; i < count; i++) {
+    const x = x0 + i*tread, y = baseY - i*rise;
+    stroke(c, [[x,y],[x+tread,y]], i%2 ? '#e4d3c088' : '#fff0d5a8', 3.2);
+    stroke(c, [[x+tread,y],[x+tread,y-rise]], '#26283d99', 2.5);
+  }
+  // Handrail follows the stairs and subtly shifts with the animated light.
+  stroke(c, [[x0+8,baseY-66],[endX-8,baseY-count*rise-66]], '#292b40', 12);
+  stroke(c, [[x0+8,baseY-70],[endX-8,baseY-count*rise-70]], '#c8b69d', 5);
+  for (let i=0;i<=count;i+=2) {
+    const x=x0+i*tread, y=baseY-i*rise-68;
+    stroke(c, [[x,y],[x,baseY-i*rise-13]], '#b9a98f', 3);
+  }
+  const light = c.createRadialGradient(742,112,10,742,112,260);
+  light.addColorStop(0, night ? '#e6c3ff24' : '#fff0cc55'); light.addColorStop(1,'#ffffff00');
+  rect(c,520,0,440,400,light);
+  if (time) stroke(c, [[670,80+Math.sin(time*.8)*4],[876,80+Math.sin(time*.8)*4]], '#ffffff18', 2);
+}
+function ladderScene(c, time, night) {
+  rect(c,0,0,W,H,gradient(c,0,0,W,H,night?['#151b2e','#4a4053','#252b3a']:['#7c8fa4','#c6c1bb','#665f69']));
+  rect(c,0,410,W,130,gradient(c,0,410,0,H,['#666577','#2d3041']));
+  rect(c,730,68,160,186,'#4a5062',7); rect(c,740,78,140,166,gradient(c,0,78,0,244,night?['#454b72','#8c7792']:['#9bd1dd','#ffdfa9']),3);
+  stroke(c,[[810,78],[810,244]],'#505467',5); stroke(c,[[740,160],[880,160]],'#505467',5);
+  stroke(c,[[404,470],[430,104]],'#2b2e41',18); stroke(c,[[536,470],[510,104]],'#2b2e41',18);
+  stroke(c,[[404,470],[430,104]],'#b6a98f',10); stroke(c,[[536,470],[510,104]],'#d1c1a0',10);
+  for(let y=132;y<470;y+=32) stroke(c,[[424+(470-y)*.055,y],[522-(470-y)*.055,y]],'#d9c8a4',7);
+  const glow=c.createRadialGradient(790,100,8,790,100,230);
+  glow.addColorStop(0,night?'#d2bbff20':'#fff0c944'); glow.addColorStop(1,'#ffffff00'); rect(c,570,0,390,360,glow);
+  if(time) stroke(c,[[365,108+Math.sin(time)*3],[574,108+Math.sin(time)*3]],'#ffffff1a',2);
+}
 function animeAtmosphere(c, plan, time, seed) {
   c.save();
   const glow = c.createRadialGradient(W*.74,H*.25,8,W*.74,H*.25,340);
@@ -108,6 +148,16 @@ function animeAtmosphere(c, plan, time, seed) {
 export function drawEnvironment(c, plan, style, time, seed) {
   const p = palettes[style] || palettes.stylized;
   if (plan.environment === 'interior') { interior(c, p, time); if(style==='anime') animeAtmosphere(c,plan,time,seed); return; }
+  if (plan.environment === 'stairs') {
+    staircase(c, time, plan.night);
+    if(style==='anime') animeAtmosphere(c,plan,time,seed);
+    return;
+  }
+  if (plan.environment === 'ladder') {
+    ladderScene(c,time,plan.night);
+    if(style==='anime') animeAtmosphere(c,plan,time,seed);
+    return;
+  }
   const dark = plan.night || plan.environment === 'space';
   const sky = dark ? ['#10172f','#555181','#716188'] : plan.sunset ? ['#65588f','#f3a57f','#ffdc9d'] : [p[0],p[1],p[2]];
   rect(c, 0, 0, W, H, gradient(c, 0, 0, 0, H*.85, sky));
@@ -129,8 +179,10 @@ export function drawEnvironment(c, plan, style, time, seed) {
     rect(c, 0, 430, W, 110, gradient(c, 0, 430, 0, H, ['#596079','#292b43']));
   } else {
     const desert = plan.environment === 'desert', snow = plan.environment === 'snow';
-    hills(c, snow ? '#b4c8d4' : desert ? '#d9a46e' : p[2], 302, 82, seed);
-    hills(c, snow ? '#8fa9b9' : desert ? '#bd855e' : '#526a81', 337, 57, seed+31);
+    if (plan.environment === 'mountain' || desert || snow) {
+      hills(c, snow ? '#b4c8d4' : desert ? '#d9a46e' : p[2], 302, 82, seed);
+      hills(c, snow ? '#8fa9b9' : desert ? '#bd855e' : '#526a81', 337, 57, seed+31);
+    }
     if (plan.environment === 'city' || plan.environment === 'castle') {
       const castle = plan.environment === 'castle';
       if (castle) {
@@ -146,6 +198,10 @@ export function drawEnvironment(c, plan, style, time, seed) {
       }
     } else if (plan.environment === 'forest') {
       for (let i = 0; i < 30; i++) tree(c, i*36-16, 363+rand(seed+i)*16, 65+rand(seed+i*4)*67, i%2 ? '#437e61' : '#568d69');
+    }
+    if (plan.environment === 'land') {
+      rect(c, 0, 337, W, 34, gradient(c, 0, 337, 0, 371, ['#ffffff00', '#ffffff22']));
+      stroke(c, [[0,365],[W,365]], '#e8f2d44d', 2);
     }
     if (plan.environment !== 'water') {
       const floor = snow ? ['#e2eaf0','#9cb5c8'] : desert ? ['#e6bb83','#bd8159'] :
@@ -165,25 +221,63 @@ function animeHuman(c, e, t, i, color, progress = 0.5) {
     /white hair|grey hair|gray hair|सफेद बाल/iu.test(e.description || '') ? '#c8d0e1' :
     /red hair|ginger|लाल बाल/iu.test(e.description || '') ? '#ba594d' :
     /brown hair|भूरे बाल/iu.test(e.description || '') ? '#704736' : hairs[i % hairs.length];
-  const moving = ['walk','run','drive'].includes(action), gait = action === 'run' ? 12.5 : 7.1;
-  const stride = moving ? Math.sin(t * gait + i) * (action === 'run' ? 15 : 8) : 0;
-  const breath = Math.sin(t * 2.2 + i) * 1.3;
+  const moving = ['walk','run','climb','descend','crawl','slide','roll','dive','jump','hop','dance','spin','drive','ride','fall','swing','swim','kick'].includes(action);
+  const gait = action === 'run' ? 12.5 : action === 'climb' || action === 'descend' ? 9.2 : action === 'dance' ? 6.8 : 7.1;
+  const stride = moving ? Math.sin(t * gait + i) * (action === 'run' ? 15 : action === 'climb' ? 7 : 8) : 0;
+  const breath = Math.sin(t * 2.2 + i) * (action === 'sleep' ? .45 : 1.3);
   const blink = Math.sin(t * .86 + i * 1.7) > .996;
   const emotion = e.emotion || 'neutral';
   const waving = action === 'wave' || e.gesture === 'wave';
-  const leftLift = waving ? 42 + Math.sin(t * 8) * 7 : action === 'run' ? -stride * .38 : Math.sin(t * 2 + i) * 3;
-  const rightLift = action === 'run' ? stride * .38 : Math.sin(t * 2.2 + i + 1) * 2;
+  const pairedHands = ['clap','pray'].includes(action), hug = action === 'hug';
+  const raisedBoth = ['cheer','dance','stretch','catch','lift','yawn','wake_up'].includes(action);
+  const phone = action === 'use_phone', eating = ['eat','drink'].includes(action);
+  const pushing = action === 'push', pulling = action === 'pull';
+  const leftLift = waving ? 42 + Math.sin(t * 8) * 7 : raisedBoth ? 48 + Math.sin(t * 6 + i) * 5 :
+    action === 'run' || action === 'climb' || action === 'descend' ? -stride * .38 : pairedHands ? 12 :
+    hug ? 18 : pushing ? -4 : pulling ? 20 : phone || eating ? 28 + Math.sin(t * 4) * 2 : Math.sin(t * 2 + i) * 3;
+  const rightLift = waving ? 0 : raisedBoth ? 48 + Math.sin(t * 6 + i + 1) * 5 :
+    action === 'run' || action === 'climb' || action === 'descend' ? stride * .38 : pairedHands ? 12 :
+    hug ? 18 : pushing ? -4 : pulling ? 20 : eating ? 28 + Math.sin(t * 4 + 1) * 2 : Math.sin(t * 2.2 + i + 1) * 2;
   const shoe = '#302c48', trouser = '#364469';
   c.save();
-  c.translate(0, breath);
-  if (action === 'run') c.rotate(-.035);
+  c.translate(0, breath - (action === 'dance' ? Math.abs(Math.sin(t*7+i))*7 : 0));
+  if (action === 'run' || action === 'climb') c.rotate(-.035);
+  else if (action === 'fall') c.rotate(.42 + Math.sin(t*5)*.04);
+  else if (action === 'bow' || action === 'bend' || action === 'pick_up' || action === 'put_down') c.rotate(.12 + Math.sin(t*3)*.025);
+  else if (action === 'lie_down' || action === 'sleep') { c.rotate(Math.PI/2); c.translate(0, 18); }
+  else if (action === 'crawl' || action === 'dive') { c.rotate(.48); c.translate(-8, 7); }
+  else if (action === 'slide') c.rotate(.24 + Math.sin(t*5)*.035);
+  else if (action === 'roll') c.rotate(t*5.2);
+  else if (action === 'spin') c.rotate(t*3.1);
+  else if (action === 'swing') c.rotate(Math.sin(t*2.8)*.2);
+  else if (action === 'fight' || action === 'punch') c.rotate(-.09);
   ellipse(c, 0, 0, 37, 8, '#11142655');
   const limb = (points, tint, width = 10) => { stroke(c, points, ink, width + 5); stroke(c, points, tint, width); };
-  if (action === 'jump') {
+  if (action === 'jump' || action === 'hop' || action === 'fall') {
     limb([[-10,-69],[-24,-48],[-9,-31]], trouser, 10);
     limb([[10,-69],[23,-51],[12,-34]], '#43547c', 10);
     outlinedEllipse(c, -8, -30, 11, 6, shoe, ink, 2.6);
     outlinedEllipse(c, 13, -33, 11, 6, shoe, ink, 2.6);
+  } else if (action === 'climb' || action === 'descend') {
+    const lift = Math.max(0, Math.sin(t*gait+i))*18;
+    limb([[-10,-69],[-16+stride,-44-lift],[-17+stride,-4]], trouser, 10);
+    limb([[10,-69],[14-stride,-38+lift*.55],[18-stride,-4]], '#425077', 10);
+    outlinedEllipse(c,-18+stride,-3,12,6,shoe,ink,2.5); outlinedEllipse(c,18-stride,-3,12,6,shoe,ink,2.5);
+  } else if (action === 'kick') {
+    const kick = Math.max(0,Math.sin(t*5+i))*26;
+    limb([[-10,-69],[-16,-39],[-18,-4]],trouser,10);
+    limb([[10,-69],[22+kick*.35,-42-kick*.6],[31+kick,-12-kick*.35]],'#425077',10);
+    outlinedEllipse(c,-18,-3,12,6,shoe,ink,2.5); outlinedEllipse(c,31+kick,-11-kick*.35,12,6,shoe,ink,2.5);
+  } else if (['sit','kneel','crouch','meditate'].includes(action)) {
+    const hip = action === 'sit' ? -53 : -60;
+    if (action === 'meditate') {
+      limb([[-10,hip],[-32,-24],[-5,-7]],trouser,10); limb([[10,hip],[32,-24],[5,-7]],'#425077',10);
+      outlinedEllipse(c,-5,-6,12,6,shoe,ink,2.5); outlinedEllipse(c,5,-6,12,6,shoe,ink,2.5);
+    } else {
+      limb([[-10,hip],[-22,-35],[-38,-7]], trouser, 10);
+      limb([[10,hip],[24,-39],[34,-7]], '#425077', 10);
+      outlinedEllipse(c,-38,-5,12,6,shoe,ink,2.5); outlinedEllipse(c,34,-5,12,6,shoe,ink,2.5);
+    }
   } else {
     const strideLift = Math.abs(Math.sin(t * gait + i)) * (action === 'run' ? 9 : 3);
     limb([[-10,-69],[-13 + stride,-37],[-17 + stride,-4 + strideLift]], trouser, 10);
@@ -191,12 +285,38 @@ function animeHuman(c, e, t, i, color, progress = 0.5) {
     outlinedEllipse(c, -18 + stride, -3 + strideLift, 12, 6, shoe, ink, 2.5);
     outlinedEllipse(c, 18 - stride, -3, 12, 6, shoe, ink, 2.5);
   }
-  const armLeft = [[-18,-116],[-30,-96-leftLift*.55],[-37,-78-leftLift]];
-  const armRight = [[18,-116],[30,-96-rightLift*.45],[36,-78-rightLift]];
+  let leftEnd = [-37, -78-leftLift], rightEnd = [36, -78-rightLift];
+  if (pairedHands) {
+    const clapGap = action === 'clap' ? Math.abs(Math.sin(t*10+i))*12 : 0;
+    leftEnd = [-5-clapGap, -91-leftLift]; rightEnd = [5+clapGap, -91-rightLift];
+  }
+  if (hug) { leftEnd = [9, -93]; rightEnd = [-9, -93]; }
+  if (action === 'point' || action === 'reach' || action === 'throw' || action === 'handshake')
+    rightEnd = [54, -96-(action==='throw' ? Math.max(0,Math.sin(t*7))*18 : 0)];
+  if (action === 'high_five') rightEnd = [30, -142];
+  if (action === 'raise_hand' || action === 'salute') leftEnd = [-23, -128];
+  if (action === 'stop') leftEnd = [-24, -118];
+  if (action === 'shrug') { leftEnd = [-45, -118]; rightEnd = [45, -118]; }
+  if (action === 'push') { leftEnd = [-8, -98]; rightEnd = [8, -98]; }
+  if (action === 'hold' || action === 'carry' || action === 'pull') { leftEnd = [-12, -86]; rightEnd = [12, -86]; }
+  if (action === 'catch') { leftEnd = [-48, -114]; rightEnd = [48, -114]; }
+  if (action === 'cough' || action === 'sneeze' || action === 'whisper') leftEnd = [-20, -122];
+  if (action === 'swim') { leftEnd = [-46,-118+Math.sin(t*6)*18]; rightEnd = [46,-118+Math.sin(t*6+Math.PI)*18]; }
+  if (action === 'punch' || action === 'fight') { leftEnd = [-2, -111]; rightEnd = [37+Math.sin(t*8)*10, -105]; }
+  if (action === 'kick') { leftEnd = [-40,-112]; rightEnd = [35,-110]; }
+  if (action === 'pick_up' || action === 'put_down' || action === 'bend') { leftEnd = [-33, -52]; rightEnd = [33, -52]; }
+  if (action === 'read' || action === 'write' || action === 'type' || action === 'play' || action === 'draw') {
+    leftEnd = [-11, -89]; rightEnd = [11, -89];
+  }
+  if (phone) leftEnd = [-28, -126];
+  if (eating) leftEnd = [-20, -116];
+  const armLeft = [[-18,-116],[-30+(leftEnd[0]+37)*.35,-96-leftLift*.55],leftEnd];
+  const armRight = [[18,-116],[30+(rightEnd[0]-36)*.35,-96-rightLift*.45],rightEnd];
   limb(armLeft, color, 11); limb(armRight, color, 11);
-  outlinedEllipse(c, -37, -77-leftLift, 7, 8, skin, ink, 2.5);
-  outlinedEllipse(c, 36, -77-rightLift, 7, 8, skin, ink, 2.5);
-  outlinedPolygon(c, [[-22,-127],[-14,-132],[14,-132],[23,-124],[20,-78],[13,-66],[-12,-66],[-22,-80]],
+  outlinedEllipse(c, leftEnd[0], leftEnd[1]+2, 7, 8, skin, ink, 2.5);
+  outlinedEllipse(c, rightEnd[0], rightEnd[1]+2, 7, 8, skin, ink, 2.5);
+  const torsoY = ['sit','kneel','crouch'].includes(action) ? -113 : -127;
+  outlinedPolygon(c, [[-22,torsoY],[-14,torsoY-5],[14,torsoY-5],[23,torsoY+3],[20,-78],[13,-66],[-12,-66],[-22,-80]],
     gradient(c,-20,-130,20,-65,[color,'#fff4d9',color]), ink, 4);
   // Costume accents, folds and collar keep the silhouette readable in motion.
   outlinedPolygon(c, [[-11,-126],[0,-108],[11,-126],[5,-119],[0,-114],[-5,-119]], '#fff1d9', ink, 2.2);
@@ -204,11 +324,14 @@ function animeHuman(c, e, t, i, color, progress = 0.5) {
   stroke(c, [[14,-103],[8,-94],[12,-83]], '#ffffff66', 1.8);
   stroke(c, [[-20,-74],[0,-70],[20,-74]], '#f5d68b', 2.5);
   outlinedEllipse(c, 0, -139, 8, 10, skin, ink, 2.5);
-  c.save(); c.translate(0,-151); c.rotate(emotion === 'curious' ? Math.sin(t*1.3)*.045 : emotion === 'sad' ? -.035 : 0);
+  c.save(); c.translate(0,-151);
+  const headTilt = ['look','listen','nod','shake_head'].includes(action) ?
+    action === 'nod' ? Math.sin(t*7)*.09 : action === 'shake_head' ? Math.sin(t*8)*.12 : Math.sin(t*1.6)*.07 : 0;
+  c.rotate(headTilt + (emotion === 'curious' ? Math.sin(t*1.3)*.045 : emotion === 'sad' ? -.035 : 0));
   outlinedEllipse(c, 0, 0, 25, 30, skin, ink, 3.5);
   outlinedEllipse(c, -24, 2, 5, 8, skin, ink, 2.3); outlinedEllipse(c, 24, 2, 5, 8, skin, ink, 2.3);
   // Large, layered eyes with specular highlights and expression-specific shapes.
-  const eyeY = 1, eyeH = emotion === 'surprised' || emotion === 'fearful' ? 10 : blink ? 1.5 : emotion === 'happy' ? 6 : 8.5;
+  const eyeY = 1, eyeH = action === 'sleep' ? 1.3 : emotion === 'surprised' || emotion === 'fearful' ? 10 : blink ? 1.5 : emotion === 'happy' ? 6 : 8.5;
   for (const x of [-9,9]) {
     if (emotion === 'happy' && !e.speaking) {
       stroke(c, [[x-5,eyeY+1],[x,eyeY-4],[x+5,eyeY+1]], ink, 3);
@@ -233,9 +356,10 @@ function animeHuman(c, e, t, i, color, progress = 0.5) {
     stroke(c,[[-15,-10],[-8,-11]],ink,2.2); stroke(c,[[8,-11],[15,-10]],ink,2.2);
   }
   stroke(c,[[0,3],[-1,8],[2,9]],'#9c5c58',1.6);
-  const speaking = e.speaking || action === 'talk';
+  const speaking = e.speaking || ['talk','whisper','shout','sing'].includes(action);
   if (speaking) outlinedEllipse(c,0,14,4,2+Math.abs(Math.sin(t*12))*3,'#8c3f59',ink,1.3);
-  else if (emotion === 'surprised') outlinedEllipse(c,0,14,3.2,4.3,'#8c3f59',ink,1.5);
+  else if (emotion === 'surprised' || action === 'yawn' || action === 'shout' || action === 'sing') outlinedEllipse(c,0,14,3.2,4.3,'#8c3f59',ink,1.5);
+  else if (action === 'kiss') outlinedEllipse(c,0,14,4,2,'#8c3f59',ink,1.2);
   else if (emotion === 'happy') stroke(c,[[-5,12],[0,16],[5,12]],'#8c3f59',2.3);
   else if (emotion === 'sad' || emotion === 'fearful') stroke(c,[[-5,15],[0,12],[5,15]],'#8c3f59',2.3);
   else if (emotion === 'angry') stroke(c,[[-4,13],[0,12],[4,13]],'#8c3f59',2.2);
@@ -402,7 +526,7 @@ const defaultColors = {
 };
 function animeMotionEffects(c,e,x,y,scale,time,progress,direction,index) {
   c.save(); c.globalAlpha = .48;
-  if (e.action === 'run' || e.action === 'drive') {
+  if (e.action === 'run' || e.action === 'drive' || e.action === 'ride') {
     for (let j=0;j<6;j++) {
       const offset = 16+j*10+(Math.sin(time*13+j+index)+1)*4;
       const lineY = y-22-j*17;
@@ -422,6 +546,11 @@ function animeMotionEffects(c,e,x,y,scale,time,progress,direction,index) {
       ellipse(c,x+Math.cos(j*1.57)*24*scale,y+Math.sin(j*1.57)*7,2.5,2.5,'#fff1caad');
   } else if (e.action === 'fly' || e.action === 'float') {
     for(let j=0;j<5;j++) ellipse(c,x-direction*j*11*scale,y+Math.sin(time*3+j)*4,2.1-j*.2,2.1-j*.2,'#bceeffa8');
+  } else if (e.action === 'climb' || e.action === 'descend') {
+    const foot = Math.max(0,Math.sin(time*9+index));
+    for(let j=0;j<3;j++) ellipse(c,x-direction*(9+j*9)*scale,y-3-foot*6+j*2,2.2-j*.35,1.5,'#fff0c988');
+  } else if (['dance','cheer','clap'].includes(e.action) && Math.sin(time*7+index)>.65) {
+    for(let j=0;j<4;j++) ellipse(c,x+Math.cos(j*1.57+time)*30*scale,y-85*scale+Math.sin(j*1.57+time)*25*scale,2.2,2.2,'#fff0c9aa');
   }
   if ((e.action === 'wave' || e.gesture === 'wave') && Math.sin(time*8+index)>0.3) {
     const handX=x-37*scale,handY=y-120*scale;
@@ -431,25 +560,74 @@ function animeMotionEffects(c,e,x,y,scale,time,progress,direction,index) {
 }
 export function drawEntities(c, plan, time, progress, style) {
   const list = plan.entities;
+  const actionState = (entity) => {
+    const timeline = entity.actionTimeline || [];
+    if (!timeline.length) return { action: entity.action || 'still', phase: progress };
+    const currentIndex = timeline.findLastIndex(item => progress >= item.at);
+    const index = currentIndex < 0 ? 0 : currentIndex;
+    const current = timeline[index];
+    const end = timeline[index + 1]?.at ?? 1;
+    return { action: current.kind, phase: clamp((progress-current.at)/Math.max(.01,end-current.at),0,1), index };
+  };
   const positions = list.map((e, i) => {
-    const moving = ['walk','run','fly','swim','drive','jump'].includes(e.action) || (e.action === 'spin' && e.kind === 'ball');
-    const eased = progress * progress * (3 - 2 * progress);
-    const travel = moving ? (eased-.5) * (e.action === 'run' ? .32 : .22) * plan.direction : 0;
-    const x = clamp(e.x + travel, .09, .91)*W;
-    const flying = ['bird','rocket','dragon'].includes(e.kind) && ['fly','float','jump'].includes(e.action);
+    const state = actionState(e), action = state.action;
+    const horizontalActions = new Set(['walk','run','fly','swim','drive','ride','crawl','slide','roll','dive','hop','dance','swing']);
+    let travel = 0, climbNormX = null, climbProgress = null;
+    for (let j=0;j<(e.actionTimeline || []).length;j++) {
+      const item=e.actionTimeline[j];
+      const next=(e.actionTimeline || []).slice(j+1).find(actionItem=>actionItem.at>item.at)?.at ?? 1;
+      const phase=clamp((progress-item.at)/Math.max(.01,next-item.at),0,1);
+      if (horizontalActions.has(item.kind)) {
+      const distance=item.kind==='run' ? .24 : item.kind==='fly' ? .28 : item.kind==='dive' ? .22 : .18;
+        travel += distance*phase*plan.direction;
+      } else if (item.kind === 'climb') {
+        if (progress >= item.at || j===0 && progress<item.at) {
+          const start=clamp(e.x+travel,.14,.70);
+          climbNormX=start+(.84-start)*phase;
+          climbProgress=phase;
+        }
+      } else if (item.kind === 'descend') {
+        if (progress >= item.at || j===0 && progress<item.at) {
+          const start=clamp(climbNormX ?? e.x+travel,.30,.84);
+          climbNormX=start+(.14-start)*phase;
+          climbProgress=1-phase;
+        }
+      }
+      if (progress < item.at) break;
+    }
+    if (!(e.actionTimeline || []).length && horizontalActions.has(action))
+      travel=(action === 'run' ? .24 : action === 'fly' ? .28 : action === 'dive' ? .22 : .18)*state.phase*plan.direction;
+    let x = clamp(e.x + travel, .09, .91)*W;
+    if (climbNormX !== null) x = climbNormX*W;
+    const flying = ['bird','rocket','dragon'].includes(e.kind) && ['fly','float','jump'].includes(action);
     let y = flying ? 260 + Math.sin(time*2+i)*15 : plan.environment === 'water' ? 397 : 434;
-    if (e.action === 'jump') {
+    if (plan.environment === 'stairs') {
+      const stairX = clamp(x, 54, 900);
+      y = 452 - ((stairX-54)/47)*12;
+    } else if (plan.environment === 'ladder' && climbProgress !== null) {
+      x = .49*W;
+      y -= 150*climbProgress;
+    } else if (climbProgress !== null) {
+      y -= 105*climbProgress;
+    }
+    if (action === 'fly' && e.kind === 'person') y -= 120*state.phase;
+    if (action === 'dive') y += 52*state.phase - 46*(1-state.phase);
+    if (action === 'jump' || action === 'hop') {
       // One parabolic flight with a clear takeoff and landing, instead of an endless bounce.
-      const u = clamp((progress - 0.12) / 0.68, 0, 1);
+      const u = state.phase;
       y -= 4 * 68 * u * (1 - u);
     }
-    if (e.action === 'spin' && e.kind === 'ball') y -= Math.abs(Math.sin(time*3))*10;
+    if (action === 'fall') y -= 72 * (1-state.phase);
+    if (action === 'stand_up') y += 22 * (1-state.phase);
+    if (action === 'spin' && e.kind === 'ball') y -= Math.abs(Math.sin(time*3))*10;
     const scale = (list.length > 5 ? .68 : list.length > 3 ? .8 : 1) *
       (list.length === 1 && ['book','cup','laptop','flower','ball'].includes(e.kind) ? 2 : 1);
     return { x, y, scale };
   });
   list.forEach((e, i) => {
     let { x, y, scale } = positions[i];
+    const activeAction = actionState(e).action;
+    e = { ...e, action: activeAction, gesture: activeAction === 'wave' ? 'wave' : '' };
     const timedEmotion = e.emotionTimeline?.filter(item => progress >= item.at).at(-1)?.emotion;
     if (timedEmotion) e = { ...e, emotion: timedEmotion };
     if (e.heldBy !== undefined && positions[e.heldBy]) {

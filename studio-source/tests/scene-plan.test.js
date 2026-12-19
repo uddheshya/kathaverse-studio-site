@@ -57,6 +57,36 @@ test('objects do not inherit another subject’s action', () => {
   assert.equal(plan.entities.find(e => e.kind === 'cat').action, 'jump');
   assert.equal(plan.entities.find(e => e.kind === 'ball').action, 'still');
 });
+test('human action sequences are timed and stairs get a climb path', () => {
+  const plan = planScene(scene('A man climbs the stairs, waves, then sits down'));
+  const person = plan.entities.find(e => e.kind === 'person');
+  assert.equal(plan.environment, 'stairs');
+  assert.equal(person.x, .14);
+  assert.deepEqual(person.actionTimeline.map(item => item.kind), ['climb','wave','sit']);
+  assert.ok(person.actionTimeline[0].at < person.actionTimeline[1].at);
+  assert.ok(person.actionTimeline[1].at < person.actionTimeline[2].at);
+  assert.equal(planScene(scene('A man climbs up the steps')).environment, 'stairs');
+  assert.equal(planScene(scene('A man climbs down the stairs')).entities[0].action, 'descend');
+  const ladder = planScene(scene('A man climbs a ladder'));
+  assert.equal(ladder.environment, 'ladder');
+  assert.equal(ladder.entities[0].action, 'climb');
+});
+test('common movement, gesture and posture verbs are recognized in one sequence', () => {
+  const person = planScene(scene('A person waves, claps, then jumps, kneels, and meditates')).entities[0];
+  assert.deepEqual(person.actionTimeline.map(item => item.kind), ['wave','clap','jump','kneel','meditate']);
+  const pastTense = planScene(scene('A man walked, then swam, then slept')).entities[0];
+  assert.deepEqual(pastTense.actionTimeline.map(item => item.kind), ['walk','swim','sleep']);
+});
+test('a new neutral scene does not inherit a previous mountain setting', () => {
+  assert.equal(planScene(scene('A person waves'), [], 'mountain').environment, 'land');
+  assert.equal(planScene(scene('Then he waves'), [], 'mountain').environment, 'mountain');
+});
+test('pronoun follow-up keeps the character at the top of the stairs', () => {
+  const plans = planStory([scene('A man climbs the stairs'), scene('Then he waves')]);
+  assert.equal(plans[1].environment, 'stairs');
+  assert.equal(plans[1].entities[0].x, .84);
+  assert.deepEqual(plans[1].entities[0].actionTimeline.map(item => item.kind), ['wave']);
+});
 test('table placement and sound cues are local and deterministic', () => {
   const plan = planScene(scene('A cup on a table in the kitchen'));
   assert.equal(plan.entities.find(e => e.kind === 'cup').onTable, 1);
