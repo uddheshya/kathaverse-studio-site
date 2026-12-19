@@ -12,10 +12,13 @@ export function makePromptStory(brief) {
     const start = Math.floor(i * beats.length / count);
     const end = Math.max(start + 1, Math.floor((i + 1) * beats.length / count));
     const visual = beats.slice(start, end).join('. ') || prompt;
+    // Keep camera direction empty unless the writer actually asked for one.
+    // Invented shot changes can contradict the prompt and make the free preview feel random.
+    const cameraCue = visual.match(/\b(?:wide(?:\s+angle)?\s+shot|medium\s+shot|close(?:-up)?(?:\s+shot)?|tracking\s+shot|aerial\s+shot|overhead\s+shot|low[- ]angle\s+shot|pan(?:s|ning)?\s+(?:left|right)|tilt(?:s|ing)?\s+(?:up|down)|zoom(?:s|ing)?\s+in)\b/iu);
     return {
       title: 'Shot ' + String(i + 1).padStart(2, '0'),
       visual,
-      camera: ['Wide shot', 'Medium shot', 'Close shot', 'Tracking shot'][i % 4],
+      camera: cameraCue?.[0] || '',
       sound: /rain|बारिश|baarish/iu.test(visual) ? 'Rain ambience' :
         /forest|bird|jungle|जंगल|पक्षी/iu.test(visual) ? 'Forest ambience' : '',
       durationSeconds: Math.floor(duration / count) + (i < duration % count ? 1 : 0),
@@ -57,20 +60,20 @@ const subjects = [
   ['flower', 'flowers?|roses?|फूल|phool'], ['ball', 'balls?|गेंद|gend'],
   ['house', 'houses?|cottages?|घर|मकान|ghar'], ['castle', 'castles?|palaces?|महल|किला'],
   ['table', 'tables?|desks?|मेज़|मेज|table'],
-  ['tree', 'trees?|पेड़|पेड़|ped'], ['person', 'people|persons?|girls?|boys?|women|woman|men|man|children|child|inventors?|लड़की|लड़की|लड़का|लड़का|इंसान|बच्चा|महिला|आदमी'],
+  ['tree', 'trees?|पेड़|पेड़|ped'], ['person', 'people|persons?|girls?|boys?|women|woman|men|man|children|child|inventors?|लड़की|लड़की|लड़का|लड़का|इंसान|बच्चा|महिला|आदमी|ladka|ladki|baccha|bachcha|aadmi|aurat|mahila|insaan'],
 ];
 const actionPatterns = [
-  ['run', 'runs?|running|sprints?|दौड़\u094d?ता|दौड़\u094d?ती|दौड़ना|daud'],
+  ['run', 'runs?|running|sprints?|दौड़\u094d?ता|दौड़\u094d?ती|दौड़ना|daud(?:ta|ti|te|na)?|bhaag(?:ta|ti|te|na)?'],
   ['walk', 'walks?|walking|strolls?|steps?|चलता|चलती|चलना|chal(?:ta|ti|na)'],
   ['fly', 'flies|flying|soars?| उड़\u094d?ता|उड़ती|उड़ना|ud(?:ta|ti|na)'],
-  ['swim', 'swims?|swimming|तैरता|तैरती|तैरना'],
-  ['jump', 'jumps?|jumping|leaps?|कूदता|कूदती|कूदना'],
+  ['swim', 'swims?|swimming|तैरता|तैरती|तैरना|tair(?:ta|ti|te|na)?'],
+  ['jump', 'jumps?|jumping|leaps?|कूदता|कूदती|कूदना|kood(?:ta|ti|te|na)?'],
   ['drive', 'drives?|driving|rides?|riding|चलाती|चलाते'],
-  ['spin', 'spins?|spinning|rotates?|rolls?|rolling|घूमता|घूमती|घूमना'],
+  ['spin', 'spins?|spinning|rotates?|rolls?|rolling|घूमता|घूमती|घूमना|ghoom(?:ta|ti|te|na)?'],
   ['wave', 'waves?|waving|salutes?|हाथ हिलाता|हाथ हिलाती'],
   ['sit', 'sits?|sitting|seated|बैठता|बैठती|बैठा|बैठी'],
   ['stop', 'stops?|stopping|halts?|रुकता|रुकती|रुकना'],
-  ['talk', 'talks?|talking|speaks?|speaking|says?|बोलता|बोलती|कहता|कहती'],
+  ['talk', 'talks?|talking|speaks?|speaking|says?|बोलता|बोलती|कहता|कहती|bol(?:ta|ti|te|na)?'],
   ['open', 'opens?|opening|खोलता|खोलती|खुलता|खुलती'],
 ];
 const colorValues = {
@@ -78,7 +81,8 @@ const colorValues = {
   purple: '#9c69c9', pink: '#e778a7', orange: '#ee8c38', white: '#e8e9e8',
   black: '#303443', brown: '#966044', golden: '#d9a936', silver: '#a6bac8',
   लाल: '#df5148', नीला: '#4586d6', हरा: '#43a46e', पीला: '#e9ba38',
-  laal: '#df5148', neela: '#4586d6', hara: '#43a46e',
+  laal: '#df5148', neela: '#4586d6', neeli: '#4586d6', hara: '#43a46e', hari: '#43a46e',
+  peela: '#e9ba38', peeli: '#e9ba38', kaala: '#303443', kaali: '#303443', safed: '#e8e9e8', gulabi: '#e778a7',
 };
 function matches(pattern, text) {
   const re = new RegExp('(?<![\\p{L}\\p{N}])(?:' + pattern + ')(?![\\p{L}\\p{N}])', 'giu');

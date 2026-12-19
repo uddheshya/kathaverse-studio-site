@@ -9,6 +9,8 @@ Turn a story idea into a short illustrated animation. Choose a visual direction 
 
 The hosted studio includes a browser-based illustrated video workflow with English and Hindi dialogue. Rendering options depend on the selected provider and available hardware. The optional Wan worker needs a separate CUDA GPU and is not included in the hosted deployment.
 
+The source also includes a scene timeline, character reference panel, selectable camera direction, prompt-first local storyboards, and an English/Hindi interface toggle. AI story planning keeps the requested cast and scene order in view. Share links are created only after the creator confirms public link access; the share action then opens the device share sheet or copies the link when the browser allows it.
+
 ## Project layout
 
 - `src/` contains the Vite interface, story planning, illustrated scene rendering, narration and video export.

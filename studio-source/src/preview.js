@@ -1,20 +1,20 @@
 import { drawFrame } from './animation.js';
 import { planStory } from './scene-plan.js';
+import { localize, uiText } from './language.js';
 
 export function openStoryboard(project) {
   const scenes = project.story.scenes;
   if (!scenes.length) return;
   const dialog = document.createElement('dialog');
   dialog.className = 'storyboard-dialog';
-  dialog.innerHTML = '<div class="storyboard-head"><div><div class="mini-label">Free animation</div>' +
-    '<h2>Storyboard preview</h2></div><button type="button" class="subtle" data-close>Close</button></div>' +
+  dialog.innerHTML = '<div class="storyboard-head"><div><div class="mini-label">' + uiText('Free animation','मुफ़्त ऐनिमेशन') + '</div>' +
+    '<h2>' + uiText('Storyboard preview','स्टोरीबोर्ड प्रीव्यू') + '</h2></div><button type="button" class="subtle" data-close>' + uiText('Close','बंद करें') + '</button></div>' +
     '<canvas width="960" height="540" aria-label="Animated scene preview"></canvas>' +
-    '<div class="storyboard-controls"><label>Scene <select data-scene></select></label>' +
-    '<button type="button" class="secondary" data-play>Play</button>' +
-    '<label class="storyboard-time">Time <input type="range" min="0" step="0.05" data-time></label></div>' +
+    '<div class="storyboard-controls"><label>' + uiText('Scene','सीन') + ' <select data-scene></select></label>' +
+    '<button type="button" class="secondary" data-play>' + uiText('Play','चलाएँ') + '</button>' +
+    '<label class="storyboard-time">' + uiText('Time','समय') + ' <input type="range" min="0" step="0.05" data-time></label></div>' +
     '<p class="field-hint" data-description></p><p class="field-hint" data-recognized></p>' +
-    '<p class="field-hint">This preview uses the same illustrated renderer as the free video. ' +
-    'Complex details and reference photos may not be reproduced.</p>';
+    '<p class="field-hint">' + uiText('This preview uses the same illustrated renderer as the free video. Complex details and reference photos may not be reproduced.', 'यह प्रीव्यू मुफ़्त वीडियो वाले ही चित्र-आधारित renderer का इस्तेमाल करता है। बहुत बारीकियाँ और reference photos हूबहू न दिखें।') + '</p>';
   document.body.append(dialog);
   const canvas = dialog.querySelector('canvas'), ctx = canvas.getContext('2d');
   const select = dialog.querySelector('[data-scene]'), slider = dialog.querySelector('[data-time]');
@@ -29,7 +29,7 @@ export function openStoryboard(project) {
     drawFrame(ctx, project, index, time, scenes[index].durationSeconds, canvas.width, canvas.height);
     slider.value = String(time);
   }
-  function stop() { running = false; cancelAnimationFrame(frame); play.textContent = 'Play'; }
+  function stop() { running = false; cancelAnimationFrame(frame); play.textContent = uiText('Play','चलाएँ'); }
   function selectScene(i) {
     stop(); index = i; time = 0; select.value = String(i);
     slider.max = String(scenes[i].durationSeconds); description.textContent = scenes[i].visual;
@@ -52,9 +52,9 @@ export function openStoryboard(project) {
   play.addEventListener('click', () => {
     if (running) return stop();
     if (time >= scenes[index].durationSeconds) time = 0;
-    running = true; last = performance.now(); play.textContent = 'Pause'; frame = requestAnimationFrame(tick);
+    running = true; last = performance.now(); play.textContent = uiText('Pause','रोकें'); frame = requestAnimationFrame(tick);
   });
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => { stop(); dialog.remove(); }, { once: true });
-  selectScene(0); dialog.showModal();
+  selectScene(0); dialog.showModal(); localize(dialog);
 }

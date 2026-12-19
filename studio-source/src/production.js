@@ -2,6 +2,7 @@ import { renderAnimation, recordingType } from './animation.js';
 import { getFilm, loadFilm, saveFilm, fingerprint, mountPlayer, releasePlayer } from './film.js';
 import { request } from './transport.js';
 import { openStoryboard } from './preview.js';
+import { localize } from './language.js';
 
 export function createProduction({ getState, getConfig, cast, esc, safeLink, icon, clipCount, save }) {
   let local = null;
@@ -87,6 +88,8 @@ export function createProduction({ getState, getConfig, cast, esc, safeLink, ico
         output.prepend(note);
       }
     }
+    localize(panel);
+    if (output) localize(output);
   }
   document.addEventListener('change', event => {
     if (!event.target.matches('[data-render-mode]')) return;

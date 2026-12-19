@@ -14,6 +14,13 @@ test('local planning preserves requested content, timing and dialogue', () => {
   assert.deepEqual(story.scenes.flatMap(s => s.dialogue).map(d => d.line), ['Hello.', 'Welcome.']);
   assert.ok(makePromptStory({ duration: 120, prompt: 'A city at night', characters: [] }).scenes.every(s => s.durationSeconds <= 60));
 });
+test('prompt-first planning does not invent camera moves', () => {
+  const story = makePromptStory({ duration: 30, prompt: 'A red cat crosses the garden. Then a blue bird lands.' });
+  assert.ok(story.scenes.every(s => s.camera === ''));
+  const directed = makePromptStory({ duration: 30, prompt: 'Wide shot of a red cat. Then a blue bird.' });
+  assert.equal(directed.scenes[0].camera, 'Wide shot');
+  assert.equal(directed.scenes[1].camera, '');
+});
 test('subject color, movement and held objects follow the scene', () => {
   const plan = planScene(scene('Mira walks holding a red book in a forest'), [{ name: 'Mira', description: 'A young inventor' }]);
   assert.equal(plan.environment, 'forest');
@@ -29,6 +36,15 @@ test('Hindi subjects, weather and color are recognized', () => {
   assert.equal(plan.rain, true);
   assert.equal(plan.entities[0].kind, 'cat');
   assert.equal(plan.entities[0].color, '#df5148');
+});
+test('Hinglish characters, movement and color are recognized', () => {
+  const plan = planScene(scene('Ek laal billi bhaagti hai aur neeli chidiya ghoomti hai'));
+  assert.equal(plan.entities[0].kind, 'cat');
+  assert.equal(plan.entities[0].color, '#df5148');
+  assert.equal(plan.entities[0].action, 'run');
+  assert.equal(plan.entities[1].kind, 'bird');
+  assert.equal(plan.entities[1].color, '#4586d6');
+  assert.equal(plan.entities[1].action, 'spin');
 });
 test('scene continuity retains the setting and a pronoun subject', () => {
   const plans = planStory([scene('A red car drives through the city'), scene('Then it stops at a house')]);

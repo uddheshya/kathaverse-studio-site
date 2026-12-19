@@ -39,6 +39,7 @@ type Brief = {
   duration: number;
   prompt: string;
   research: boolean;
+  uiLanguage?: 'en' | 'hi';
   researchTopic?: string;
   characters: Character[];
 };
@@ -129,6 +130,8 @@ function validBrief(b: Brief): boolean {
     typeof b.prompt === 'string' &&
     b.prompt.trim() &&
     b.prompt.length <= 4000 &&
+    typeof b.research === 'boolean' &&
+    (b.uiLanguage === undefined || ['en', 'hi'].includes(b.uiLanguage)) &&
     validCast(b.characters) &&
     (!b.researchTopic ||
       (typeof b.researchTopic === 'string' && b.researchTopic.length <= 250))
@@ -171,6 +174,46 @@ async function limited<T>(promise: Promise<T>, ms: number): Promise<T> {
   } finally {
     clearTimeout(timer!);
   }
+}
+function aiFailure(cause: unknown, language: 'en' | 'hi' = 'en') {
+  const issue = cause as {
+    status?: unknown;
+    statusCode?: unknown;
+    response?: { status?: unknown };
+    message?: unknown;
+  } | null;
+  const message = typeof issue?.message === 'string' ? issue.message : '';
+  const status = Number(issue?.status ?? issue?.statusCode ?? issue?.response?.status ?? 0);
+  if (status === 429 || /\b429\b|quota|rate.?limit|resource_exhausted/i.test(message)) {
+    return {
+      status: 429,
+      message: language === 'hi'
+        ? 'AI सेवा की सीमा अभी पूरी है। आपका ड्राफ्ट सुरक्षित है। थोड़ी देर बाद फिर कोशिश करें या मुफ़्त prompt-first प्लान इस्तेमाल करें।'
+        : 'The AI service is at its usage limit. Your draft is safe. Try again later or use the free prompt-first plan.',
+    };
+  }
+  if (/timeout|timed out|deadline/i.test(message)) {
+    return {
+      status: 503,
+      message: language === 'hi'
+        ? 'कहानी बनाने में ज़्यादा समय लगा। आपका ड्राफ्ट सुरक्षित है। फिर कोशिश करें या मुफ़्त prompt-first प्लान इस्तेमाल करें।'
+        : 'Story planning took too long. Your draft is safe. Try again or use the free prompt-first plan.',
+    };
+  }
+  if (status === 401 || status === 403) {
+    return {
+      status: 503,
+      message: language === 'hi'
+        ? 'AI सेवा की सेटिंग पूरी नहीं है। आपका ड्राफ्ट सुरक्षित है। मुफ़्त prompt-first प्लान अभी इस्तेमाल कर सकते हैं।'
+        : 'The AI service is not ready. Your draft is safe. You can use the free prompt-first plan.',
+    };
+  }
+  return {
+    status: 503,
+    message: language === 'hi'
+      ? 'AI कहानी सहायक अभी जवाब नहीं दे पाया। आपका ड्राफ्ट सुरक्षित है। फिर कोशिश करें या मुफ़्त prompt-first प्लान इस्तेमाल करें।'
+      : 'The AI story assistant could not finish. Your draft is safe. Try again or use the free prompt-first plan.',
+  };
 }
 async function references(
   brief: Brief
@@ -290,7 +333,8 @@ function videoPrompt(
         .join(', ') +
       '.',
     'Scene: ' + scene.title + '. ' + scene.visual,
-    'Camera: ' + scene.camera + '. Sound: ' + scene.sound,
+    'Camera: ' + (scene.camera.trim() || 'Follow the written action with a steady frame; do not add an unrequested camera move.') +
+      '. Sound: ' + (scene.sound.trim() || 'Use only sounds implied by the scene and dialogue.'),
     'Spoken dialogue in ' + language + ': ' + JSON.stringify(scene.dialogue),
     'Part ' +
       (clip.part + 1) +
@@ -333,11 +377,13 @@ export const handler = router({
         const result = await limited(
           ai.generate({
             system:
-              'Write an original coherent animated short. Use the requested language and cast. ' +
-              'Preserve user dialogue where possible. Produce exactly sceneCount scenes with concrete visual, camera and sound direction. ' +
-              'Keep the user’s requested subjects, colors, locations, actions and order. Describe visible objects, their positions and motion in each scene. ' +
-              'Keep character appearance and location consistent between scenes unless the brief changes them. ' +
-              'Keep dialogue speakable within the running time. Use reference articles only as factual background.',
+              'Write an original, natural animated short in the requested spoken language. The prompt and cast are the source of truth. ' +
+              'Preserve named characters, their descriptions, clothing, colors, props, locations, requested actions and their order. Do not replace or omit them. ' +
+              'Do not add new named characters, story turns, props or settings unless needed to connect the exact requested beats. ' +
+              'Keep the same character identity and visual details across every scene. Treat each scene as the next key moment in one continuous story. ' +
+              'Accept Hindi, English and Hinglish input. Keep dialogue conversational and speakable in the requested language, and preserve user-written dialogue exactly. ' +
+              'Produce exactly sceneCount scenes with concise visible action. Only specify camera moves when the prompt asks for them; otherwise use a steady, simple framing. ' +
+              'Use references only for factual background, never to change the requested story.',
             prompt: JSON.stringify({
               ...brief,
               visualStyle: styles[brief.style],
@@ -359,11 +405,9 @@ export const handler = router({
         });
         if (!validStory(story)) throw new Error('Incomplete story');
         return json({ story, mode: 'AI generated', ...research });
-      } catch {
-        return error(
-          'Story generation could not finish. Your draft is saved. Please try again.',
-          503
-        );
+      } catch (cause) {
+        const failure = aiFailure(cause, brief.uiLanguage || 'en');
+        return error(failure.message, failure.status);
       }
     },
   ],
@@ -375,6 +419,7 @@ export const handler = router({
         language: string;
         characters: Character[];
         direction: string;
+        uiLanguage?: 'en' | 'hi';
       };
       if (
         !input ||
@@ -397,16 +442,19 @@ export const handler = router({
         const result = await limited(
           ai.generate({
             system:
-              'Revise only the selected scene. Preserve its duration, cast, language and continuity. Return the complete scene.',
+              'Revise only the selected scene. Preserve its duration, cast, spoken language, named details and continuity with adjacent scenes. ' +
+              'Apply the user direction without introducing unrelated characters, props or events. Return the complete scene.',
             prompt: JSON.stringify(input),
             schema: sceneSchema,
           }),
           23000
         );
         const scene = JSON.parse(result.text) as Scene;
-        scene.durationSeconds = input.story.scenes[input.index].durationSeconds;        return json({ scene });
-      } catch {
-        return error('Scene revision could not finish. Please try again.', 503);
+        scene.durationSeconds = input.story.scenes[input.index].durationSeconds;
+        return json({ scene });
+      } catch (cause) {
+        const failure = aiFailure(cause, input.uiLanguage || 'en');
+        return error(failure.message, failure.status);
       }
     },
   ],

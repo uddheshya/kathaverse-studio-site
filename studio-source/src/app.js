@@ -4,6 +4,7 @@ import { createProduction } from './production.js';
 import { saveFilm, openSharedFilm } from './film.js';
 import { combineFilm } from './combine.js';
 import { makePromptStory } from './scene-plan.js';
+import { localize, setUILanguage, uiText } from './language.js';
 
 const styles = [
   {
@@ -67,6 +68,7 @@ const newCharacter = () => ({
 });
 const initial = () => ({
   step: 0,
+  uiLanguage: localStorage.getItem('kathaverse-ui-language') === 'hi' ? 'hi' : 'en',
   style: '',
   language: '',
   duration: 0,
@@ -94,6 +96,7 @@ try {
     state = {
       ...state,
       ...saved,
+      uiLanguage: ['en', 'hi'].includes(saved.uiLanguage) ? saved.uiLanguage : state.uiLanguage,
       step: Math.max(0, Math.min(6, saved.step)),
       count: Math.max(1, Math.min(6, saved.count || 1)),
     };
@@ -101,6 +104,8 @@ try {
 } catch {
   /* A draft is optional when storage is unavailable. */
 }
+state.uiLanguage = state.uiLanguage === 'hi' ? 'hi' : 'en';
+setUILanguage(state.uiLanguage);
 let busy = false;
 let config = {
   aiConfigured: false,
@@ -122,9 +127,10 @@ const production = createProduction({ getState: () => state, getConfig: () => co
 function save() {
   try {
     localStorage.setItem(storageKey, JSON.stringify(state));
-    status.innerHTML = '<span class="status-dot"></span> Saved locally';
+    localStorage.setItem('kathaverse-ui-language', state.uiLanguage);
+    status.innerHTML = '<span class="status-dot"></span> ' + uiText('Saved locally', 'डिवाइस पर सेव');
   } catch {
-    status.innerHTML = '<span class="status-dot"></span> Session only';
+    status.innerHTML = '<span class="status-dot"></span> ' + uiText('Session only', 'इस सत्र में सेव');
   }
 }
 function ensureCharacters() {
@@ -209,6 +215,26 @@ function choice(id, title, description, selected, art = '') {
     (selected ? icon('check') : '') +
     '</span></span></button>'
   );
+}
+const cameraOptions = [
+  ['', 'Follow prompt · steady'],
+  ['Wide shot', 'Wide shot'],
+  ['Medium shot', 'Medium shot'],
+  ['Close-up', 'Close-up'],
+  ['Tracking shot', 'Tracking shot'],
+  ['Overhead shot', 'Overhead shot'],
+  ['Slow push-in', 'Slow push-in'],
+  ['Pan left', 'Pan left'],
+  ['Pan right', 'Pan right'],
+];
+function cameraControl(scene, index) {
+  const known = cameraOptions.some(([value]) => value === scene.camera);
+  const custom = scene.camera && !known
+    ? '<option value="' + esc(scene.camera) + '" selected>' + esc(scene.camera) + '</option>'
+    : '';
+  return '<select class="camera-control" aria-label="Camera direction" data-edit="camera" data-index="' + index + '">' +
+    custom + cameraOptions.map(([value, label]) => '<option value="' + esc(value) + '" ' +
+      (scene.camera === value ? 'selected' : '') + '>' + esc(label) + '</option>').join('') + '</select>';
 }
 function renderNav() {
   nav.innerHTML = steps
@@ -466,9 +492,11 @@ function renderStory() {
       'Edit any scene or dialogue before exporting your plan.'
     ) +
     '<div class="summary-panel"><div class="mini-label">' +
-    esc(state.result?.mode || 'Story draft') +
+    esc(state.result?.mode === 'Prompt-first · local'
+      ? uiText('Prompt-first · local', 'प्रॉम्प्ट-फर्स्ट · लोकल')
+      : state.result?.mode || uiText('Story draft', 'कहानी का ड्राफ़्ट')) +
     ' · ' +
-    esc(state.language) +
+    esc(uiText(state.language, state.language === 'Hindi' ? 'हिंदी' : 'अंग्रेज़ी')) +
     '</div><h2 contenteditable="true" data-edit="title" aria-label="Story title">' +
     esc(s.title) +
     '</h2>' +
@@ -478,10 +506,25 @@ function renderStory() {
     (state.result?.warning
       ? '<p class="field-hint">' + esc(state.result.warning) + '</p>'
       : '') +
+    '<section class="continuity-board"><div class="continuity-head"><div><span class="mini-label">CHARACTER BIBLE</span><p>Visual references carried through the story</p></div><span class="continuity-count">' +
+    cast().length + ' ' + uiText(cast().length === 1 ? 'character' : 'characters', 'किरदार') +
+    '</span></div><div class="continuity-cast">' + cast().map(character =>
+      '<article class="continuity-character"><strong>' + esc(character.name) +
+      '</strong><span>' + esc(character.description || 'Add a visual description in Characters') +
+      '</span>' + (character.voice ? '<small>Voice · ' + esc(character.voice) + '</small>' : '') +
+      '</article>').join('') + '</div></section>' +
+    '<nav class="story-timeline" aria-label="Scene timeline">' + s.scenes.map((scene, i) =>
+      '<button type="button" class="timeline-stop" data-jump-scene="' + i +
+      '" aria-label="' + uiText('Jump to scene ' + (i + 1), 'सीन ' + (i + 1) + ' पर जाएँ') + '"><span class="timeline-index">' +
+      String(i + 1).padStart(2, '0') + '</span><span class="timeline-title">' +
+      esc(scene.title) + '</span><span class="timeline-track"><i style="--segment:' +
+      Math.max(18, Math.min(100, scene.durationSeconds / state.duration * 100)) +
+      '%"></i></span><small>' + esc(scene.durationSeconds) + uiText('s', 'सेकंड') + '</small></button>'
+    ).join('') + '</nav>' +
     s.scenes
       .map(
         (scene, i) =>
-          '<article class="scene-card"><div class="inline-row"><span class="mini-label">Scene ' +
+          '<article class="scene-card" id="scene-card-' + i + '" tabindex="-1"><div class="inline-row"><span class="mini-label">Scene ' +
           String(i + 1).padStart(2, '0') +
           ' · ' +
           esc(scene.durationSeconds) +
@@ -499,11 +542,8 @@ function renderStory() {
           i +
           '">' +
           esc(scene.visual) +
-          '</p></div><div class="field"><span class="field-label">Camera</span><p contenteditable="true" data-edit="camera" data-index="' +
-          i +
-          '">' +
-          esc(scene.camera) +
-          '</p></div><div class="field"><span class="field-label">Dialogue</span>' +
+          '</p></div><div class="field camera-field"><span class="field-label">Camera direction · optional</span>' +
+          cameraControl(scene, i) + '</div><div class="field"><span class="field-label">Dialogue</span>' +
           (scene.dialogue || [])
             .map(
               (d, j) =>
@@ -744,6 +784,7 @@ async function reviseScene() {
         index: revisionIndex,
         language: state.language,
         characters: textCast(),
+        uiLanguage: state.uiLanguage,
         direction,
       }),
       signal: AbortSignal.timeout(90000),
@@ -800,18 +841,60 @@ function showMessage(text) {
   message.textContent = text;
   message.hidden = !text;
 }
+const orbitCopy = [
+  ['Choose a visual world', 'Start with a look that feels right for your story.', 'कहानी का लुक चुनें', 'अपनी कहानी के लिए सही अंदाज़ से शुरू करें।'],
+  ['Set the voice', 'Pick the language your characters will use.', 'कहानी की भाषा चुनें', 'किरदार किस भाषा में बोलेंगे, चुनें।'],
+  ['Find the rhythm', 'Choose a length that gives each moment room.', 'कहानी की अवधि चुनें', 'हर पल के लिए सही अवधि चुनें।'],
+  ['Write the first spark', 'Tell the story in your own words. Hindi and English can mix.', 'कहानी का आइडिया लिखें', 'अपनी भाषा में बताएं। हिंदी और अंग्रेज़ी मिला सकते हैं।'],
+  ['Meet the cast', 'Give each character a name, look and voice.', 'किरदारों से मिलें', 'हर किरदार का नाम, हुलिया और आवाज़ तय करें।'],
+  ['Give them a voice', 'Write the lines you want to hear in the film.', 'किरदारों को आवाज़ दें', 'वीडियो में सुनाई देने वाले संवाद लिखें।'],
+  ['Direct the scenes', 'Review the storyboard and refine the details.', 'सीन को आकार दें', 'स्टोरीबोर्ड देखें और बारीकियाँ सुधारें।'],
+];
+function syncOrbit() {
+  const globe = document.querySelector('.story-globe');
+  const fill = document.querySelector('#orbit-fill');
+  if (!globe || !fill) return;
+  const stepProgress = state.step / (steps.length - 1);
+  const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+  const scrollProgress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+  const progress = Math.max(stepProgress, scrollProgress * 0.82 + stepProgress * 0.18);
+  const rotation = Math.round((progress * 360 + stepProgress * 24) % 360);
+  globe.style.setProperty('--story-rotation', rotation + 'deg');
+  document.querySelector('.orbit-path-a')?.style.setProperty('--story-rotation', rotation + 'deg');
+  document.documentElement.style.setProperty('--story-progress', progress * 100 + '%');
+  document.querySelector('#orbit-percent').textContent = String(Math.round(progress * 100)).padStart(2, '0') + '%';
+  document.querySelector('#orbit-step-count').textContent = uiText(
+    'STEP ' + String(state.step + 1).padStart(2, '0') + ' / 07',
+    'कदम ' + String(state.step + 1).padStart(2, '0') + ' / 07'
+  );
+  document.querySelector('#orbit-step-title').textContent = uiText(orbitCopy[state.step][0], orbitCopy[state.step][2]);
+  document.querySelector('#orbit-caption').textContent = uiText(orbitCopy[state.step][1], orbitCopy[state.step][3]);
+}
+let orbitFrame = 0;
+window.addEventListener('scroll', () => {
+  if (orbitFrame) return;
+  orbitFrame = requestAnimationFrame(() => { orbitFrame = 0; syncOrbit(); });
+}, { passive: true });
+window.addEventListener('resize', syncOrbit, { passive: true });
 function render() {
   renderNav();
   renderStage();
   renderFooter();
   showMessage(errorText);
+  setUILanguage(state.uiLanguage);
+  const engineStatus = document.querySelector('#engine-status');
+  if (engineStatus) engineStatus.textContent = config.aiConfigured
+    ? uiText('AI story engine connected', 'AI कहानी सहायक जुड़ा है')
+    : uiText('Story planner · AI key optional', 'कहानी सहायक · AI key ज़रूरी नहीं');
+  syncOrbit();
+  localize(document);
 }
 function go(step) {
   state.step = step;
   errorText = '';
   save();
   render();
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function invalidate() {
   state.story = null;
@@ -847,6 +930,7 @@ async function generate() {
         researchTopic: state.researchTopic,
         researchMode: config.webSearchConfigured ? state.researchMode : 'wiki',
         characters: textCast(),
+        uiLanguage: state.uiLanguage,
       }),
       signal: AbortSignal.timeout(180000),
     });
@@ -864,7 +948,11 @@ async function generate() {
     stage.inert = false;
     go(6);
   } catch (error) {
-    usePromptPlan('AI planning was unavailable. A local prompt-first plan was created without online references.');
+    const detail = error instanceof Error && error.message ? error.message : '';
+    const warning = state.uiLanguage === 'hi'
+      ? 'AI कहानी सहायक से जवाब नहीं मिला' + (detail ? ' (' + detail + ')' : '') + '। आपका आइडिया और लिखे संवाद सुरक्षित रखते हुए मुफ़्त लोकल स्टोरीबोर्ड बनाया है।'
+      : 'AI story planning did not finish' + (detail ? ' (' + detail + ')' : '') + '. A free local storyboard was made from your prompt and written dialogue.';
+    usePromptPlan(warning);
   }
 }
 function exportPlan() {
@@ -889,7 +977,15 @@ function exportPlan() {
 }
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
-  if (!button || busy) return;
+  if (!button) return;
+  if (button.dataset.uiLanguage) {
+    state.uiLanguage = button.dataset.uiLanguage === 'hi' ? 'hi' : 'en';
+    setUILanguage(state.uiLanguage);
+    save();
+    render();
+    return;
+  }
+  if (busy) return;
   if (button.hasAttribute('data-close-dialog')) {
     button.closest('dialog')?.close();
     return;
@@ -898,6 +994,10 @@ document.addEventListener('click', event => {
     const step = Number(button.dataset.step);
     if (step < 6 && reachable(step)) go(step);
     else if (step === 6 && state.story) go(6);
+    return;
+  }
+  if (button.dataset.jumpScene !== undefined) {
+    document.querySelector('#scene-card-' + Number(button.dataset.jumpScene))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
   if (button.dataset.choice !== undefined) {
@@ -1012,7 +1112,11 @@ document.addEventListener('input', event => {
     const value = el.innerText.trim();
     if (el.dataset.edit === 'title' || el.dataset.edit === 'synopsis')
       state.story[el.dataset.edit] = value;
-    else if (scene && el.dataset.edit === 'scene-title') scene.title = value;
+    else if (scene && el.dataset.edit === 'scene-title') {
+      scene.title = value;
+      const timelineTitle = document.querySelector('.timeline-stop[data-jump-scene="' + Number(el.dataset.index) + '"] .timeline-title');
+      if (timelineTitle) timelineTitle.textContent = value;
+    }
     else if (scene && el.dataset.edit === 'line')
       scene.dialogue[Number(el.dataset.line)].line = value;
     else if (scene && ['visual', 'camera', 'sound'].includes(el.dataset.edit))
@@ -1024,6 +1128,16 @@ document.addEventListener('input', event => {
 });
 document.addEventListener('change', async event => {
   const el = event.target;
+  if (el.matches('[data-edit="camera"]')) {
+    const scene = state.story?.scenes[Number(el.dataset.index)];
+    if (scene) {
+      scene.camera = el.value;
+      markVideoStale();
+      save();
+      renderVideoPanel();
+    }
+    return;
+  }
   if (el.dataset.reference === undefined || !el.files?.[0]) return;
   const index = Number(el.dataset.reference);
   const character = state.characters[index];
@@ -1095,8 +1209,8 @@ request('/api/config')
   .then(data => {
     config = { ...config, ...data };
     document.querySelector('#engine-status').textContent = config.aiConfigured
-      ? 'AI story engine connected'
-      : 'Story planner · AI key optional';
+      ? uiText('AI story engine connected', 'AI कहानी सहायक जुड़ा है')
+      : uiText('Story planner · AI key optional', 'कहानी सहायक · AI key ज़रूरी नहीं');
     if (state.step === 3) renderStage();
     if (state.step === 6) {
       if (config.aiConfigured) {
@@ -1116,7 +1230,7 @@ request('/api/config')
   })
   .catch(() => {
     document.querySelector('#engine-status').textContent =
-      'Story engine unavailable';
+      uiText('Story engine unavailable', 'कहानी सहायक उपलब्ध नहीं है');
   });
 document.querySelector('#brand-name').textContent = 'Kathaverse';
 document.title = 'Kathaverse Studio | Story and Animation Maker';

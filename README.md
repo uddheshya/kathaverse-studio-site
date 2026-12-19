@@ -17,7 +17,7 @@ The free browser renderer creates illustrated 2D scenes with synthetic English o
 
 ## App overview
 
-The studio guides a creator through visual style, language and duration, then accepts a story prompt and character dialogue. It prepares a scene plan and storyboard, renders an illustrated film, and offers video download and sharing.
+The studio guides a creator through visual style, language and duration, then accepts a story prompt and character dialogue. Story Review includes an editable scene timeline, a character reference panel, per-scene camera direction and a playable storyboard preview. The free local planner preserves the prompt and written dialogue, including common Hindi and Hinglish scene cues.
 
 The frontend uses JavaScript, TypeScript, Vite, CSS, Mediabunny and eSpeak NG. The backend uses AppDeploy runtime APIs for story-generation routes and shared-film storage. The optional GPU worker uses Python and Wan 2.2.
 

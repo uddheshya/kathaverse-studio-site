@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" translate="no">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -16,7 +16,7 @@
     />
     <meta property="og:url" content="https://kathaverse-studio-a7x3rr.v2.appdeploy.ai/" />
     <meta name="twitter:card" content="summary" />
-<link rel="stylesheet" href="./src/styles.css" />
+    <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
     <div id="app">
@@ -44,6 +44,10 @@
             </div>
           </div>
           <div class="top-actions">
+            <div class="language-switch" role="group" aria-label="Interface language">
+              <button type="button" data-ui-language="en" aria-pressed="true">EN</button>
+              <button type="button" data-ui-language="hi" aria-pressed="false">हि</button>
+            </div>
             <span class="save-status" id="save-status"
               ><span class="status-dot"></span> Saved locally</span
             >
@@ -78,6 +82,34 @@
               <footer class="stage-footer" id="stage-footer"></footer>
             </div>
           </main>
+          <aside class="orbit-panel" aria-label="Story progress">
+            <div class="orbit-panel-head">
+              <span class="mini-label">STORY ORBIT</span>
+              <span id="orbit-percent">00%</span>
+            </div>
+            <div class="orbit-stage" id="story-orbit" aria-hidden="true">
+              <span class="orbit-glow"></span>
+              <span class="orbit-path orbit-path-a"><i></i></span>
+              <span class="orbit-path orbit-path-b"><i></i></span>
+              <div class="story-globe">
+                <span class="globe-light"></span>
+                <span class="globe-land land-a"></span>
+                <span class="globe-land land-b"></span>
+                <span class="globe-land land-c"></span>
+                <span class="globe-grid"></span>
+              </div>
+              <span class="orbit-marker marker-a">01</span>
+              <span class="orbit-marker marker-b">02</span>
+              <span class="orbit-marker marker-c">03</span>
+            </div>
+            <div class="orbit-copy">
+              <span class="mini-label" id="orbit-step-count">STEP 01 / 07</span>
+              <h2 id="orbit-step-title">Choose a visual world</h2>
+              <p id="orbit-caption">Your story takes shape as you move through the studio.</p>
+            </div>
+            <div class="orbit-progress" aria-hidden="true"><span id="orbit-fill"></span></div>
+            <p class="orbit-hint">Scroll to move through your story</p>
+          </aside>
         </div>
       </div>
       <dialog id="reset-dialog">
